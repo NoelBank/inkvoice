@@ -139,8 +139,11 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
           aria-label={t("time_tracking.month")}
           className="w-40"
           value={month}
+          min="2000-01"
           max={currentMonth}
-          onChange={(e) => e.target.value && setMonth(e.target.value)}
+          onChange={(e) =>
+            /^20\d{2}-(0[1-9]|1[0-2])$/.test(e.target.value) && setMonth(e.target.value)
+          }
         />
       </CardHeader>
       <CardContent className="space-y-5">
