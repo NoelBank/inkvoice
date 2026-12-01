@@ -1627,7 +1627,7 @@ const en = {
     included_minutes: "Included minutes per month",
     included_from: "Included from",
     terms_hint:
-      "Unused minutes roll over until December 31. Work beyond them is billed, rounded up to 15 minutes per month.",
+      "Unused minutes roll over until December 31. What is left then expires and is listed, so you can release it again. Work beyond the credit is billed, rounded up to 15 minutes per month.",
     no_terms: "No billing terms set yet.",
     terms_summary: "{{rate}} per hour, {{minutes}} min included per month from {{from}}",
     date: "Date",
@@ -1649,6 +1649,12 @@ const en = {
     open_invoice: "Open invoice",
     reopen: "Reopen month",
     month_not_over: "A month can be closed once it is over.",
+    released: "Released credit",
+    expired: "Credit expired on Dec 31, {{year}}: {{minutes}}.",
+    expired_released: "{{minutes}} of it released again.",
+    release: "Release {{minutes}}",
+    release_entry: "{{minutes}} released from the credit that expired in {{year}}",
+    undo_release: "Undo release",
     saved: "Saved",
   },
 

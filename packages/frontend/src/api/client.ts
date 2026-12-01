@@ -34,9 +34,12 @@ export interface TimeMonthOverview {
     included_from: string | null;
   } | null;
   entries: Array<{ id: string; work_date: string; minutes: number; description: string }>;
+  releases: Array<{ id: string; month: string; minutes: number; expired_year: string }>;
+  expired: { year: string; minutes: number; released_minutes: number } | null;
   balance: {
     month: string;
     worked_minutes: number;
+    released_minutes: number;
     credit_before_minutes: number;
     credit_used_minutes: number;
     credit_after_minutes: number;
@@ -518,6 +521,18 @@ export const api = {
     }),
   deleteTimeEntry: (customerId: string, entryId: string) =>
     request<{ success: boolean }>(`/time-tracking/${customerId}/entries/${entryId}`, {
+      method: "DELETE",
+    }),
+  releaseExpiredCredit: (
+    customerId: string,
+    data: { month: string; expired_year: string; minutes: number },
+  ) =>
+    request<{ success: boolean }>(`/time-tracking/${customerId}/releases`, {
+      method: "POST",
+      body: JSON.stringify(data),
+    }),
+  deleteCreditRelease: (customerId: string, releaseId: string) =>
+    request<{ success: boolean }>(`/time-tracking/${customerId}/releases/${releaseId}`, {
       method: "DELETE",
     }),
   settleTimeMonth: (customerId: string, month: string) =>

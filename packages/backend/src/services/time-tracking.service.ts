@@ -23,25 +23,37 @@ export interface TimeEntry {
   created_at: string;
 }
 
-export interface TimeSettlement {
+export interface CreditRelease {
+  id: string;
   customer_id: string;
   month: string;
-  worked_minutes: number;
-  credit_used_minutes: number;
-  billed_minutes: number;
-  invoice_id: string | null;
+  minutes: number;
+  expired_year: string;
   created_at: string;
 }
 
 export interface MonthBalance {
   month: string;
   worked_minutes: number;
+  released_minutes: number;
   credit_before_minutes: number;
   credit_used_minutes: number;
   credit_after_minutes: number;
   overage_minutes: number;
   billed_minutes: number;
   amount: number;
+}
+
+export interface TimeSettlement extends MonthBalance {
+  customer_id: string;
+  invoice_id: string | null;
+  created_at: string;
+}
+
+export interface ExpiredCredit {
+  year: string;
+  minutes: number;
+  released_minutes: number;
 }
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
@@ -56,12 +68,9 @@ function monthOf(date: string): string {
   return date.slice(0, 7);
 }
 
-function monthsOfYearUpTo(month: string): string[] {
-  const [year, last] = month.split("-");
-  return Array.from(
-    { length: Number(last) },
-    (_, i) => `${year}-${String(i + 1).padStart(2, "0")}`,
-  );
+function nextMonth(month: string): string {
+  const [y, m] = month.split("-").map(Number);
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 }
 
 function lastDayOfMonth(month: string): string {
@@ -70,7 +79,9 @@ function lastDayOfMonth(month: string): string {
 }
 
 function dueDateFromTerms(issueDate: string, terms: string | null): string | null {
-  const net = terms?.trim().match(/^net\s+(\d+)$/i);
+  const trimmed = terms?.trim() ?? "";
+  if (/^due on receipt$/i.test(trimmed)) return issueDate;
+  const net = trimmed.match(/^net\s+(\d+)$/i);
   if (!net) return null;
   const due = new Date(`${issueDate}T00:00:00Z`);
   due.setUTCDate(due.getUTCDate() + Number(net[1]));
@@ -81,30 +92,60 @@ export function roundUpToIncrement(minutes: number): number {
   return Math.ceil(minutes / BILLING_INCREMENT_MINUTES) * BILLING_INCREMENT_MINUTES;
 }
 
+type BalanceTerms = Pick<
+  TimeBillingTerms,
+  "hourly_rate" | "included_minutes_per_month" | "included_from"
+>;
+
 /**
- * Included minutes accrue every month from `included_from` and roll over
- * until December 31. Work in a month draws on that credit first; only the
- * rest is billed, rounded up once per month.
+ * Walks the months up to `month`. Included minutes accrue from
+ * `included_from`; released minutes add to the month they were released in.
+ * Work draws on the credit first; only the rest is billed, rounded up once
+ * per month. On December 31 the remaining credit expires and is reported in
+ * `expired` by year, so it can be released again later.
+ *
+ * `after` is the last closed month and its stored credit, so terms changed
+ * later never rewrite credit that closed months already used.
  */
 export function calculateMonthBalance(
-  terms: Pick<TimeBillingTerms, "hourly_rate" | "included_minutes_per_month" | "included_from">,
-  workedMinutesByMonth: Record<string, number>,
+  terms: BalanceTerms,
+  after: { month: string; credit_after_minutes: number } | null,
+  workedByMonth: Record<string, number>,
+  releasedByMonth: Record<string, number>,
   month: string,
-): MonthBalance {
-  let credit = 0;
+): { balance: MonthBalance; expired: Record<string, number> } {
+  const firstActive = [
+    terms.included_from,
+    ...Object.keys(workedByMonth),
+    ...Object.keys(releasedByMonth),
+  ]
+    .filter((m): m is string => !!m)
+    .reduce((min, m) => (m < min ? m : min), month);
+
+  let credit = after?.credit_after_minutes ?? 0;
+  let previous = after?.month ?? null;
+  let current = after ? nextMonth(after.month) : firstActive;
+  const expired: Record<string, number> = {};
   let balance: MonthBalance | null = null;
 
-  for (const current of monthsOfYearUpTo(month)) {
-    if (terms.included_from && current >= terms.included_from) {
-      credit += terms.included_minutes_per_month;
+  while (current <= month) {
+    if (previous && previous.slice(0, 4) !== current.slice(0, 4)) {
+      expired[previous.slice(0, 4)] = credit;
+      credit = 0;
     }
-    const worked = workedMinutesByMonth[current] ?? 0;
+    const earned =
+      terms.included_from && current >= terms.included_from ? terms.included_minutes_per_month : 0;
+    const released = releasedByMonth[current] ?? 0;
+    credit += earned + released;
+
+    const worked = workedByMonth[current] ?? 0;
     const used = Math.min(worked, credit);
     const overage = worked - used;
     const billed = roundUpToIncrement(overage);
     balance = {
       month: current,
       worked_minutes: worked,
+      released_minutes: released,
       credit_before_minutes: credit,
       credit_used_minutes: used,
       credit_after_minutes: credit - used,
@@ -113,9 +154,11 @@ export function calculateMonthBalance(
       amount: Math.round((billed / 60) * terms.hourly_rate * 100) / 100,
     };
     credit -= used;
+    previous = current;
+    current = nextMonth(current);
   }
 
-  return balance!;
+  return { balance: balance!, expired };
 }
 
 // --- Terms ----------------------------------------------------------------
@@ -155,10 +198,6 @@ export function listEntries(customerId: string, month: string): TimeEntry[] {
     .all(customerId, month) as TimeEntry[];
 }
 
-function getEntry(id: string): TimeEntry | null {
-  return getDb().query("SELECT * FROM time_entries WHERE id = ?").get(id) as TimeEntry | null;
-}
-
 function latestSettledMonth(customerId: string): string | null {
   const row = getDb()
     .query("SELECT MAX(month) as month FROM time_settlements WHERE customer_id = ?")
@@ -189,35 +228,11 @@ export function createEntry(
   return { success: true, data: row };
 }
 
-export function updateEntry(
-  customerId: string,
-  id: string,
-  data: { work_date: string; minutes: number; description: string },
-): Result<TimeEntry> {
-  const existing = getEntry(id);
-  if (!existing || existing.customer_id !== customerId) {
-    return { success: false, error: "Not found" };
-  }
-  if (
-    !isMonthOpen(customerId, monthOf(existing.work_date)) ||
-    !isMonthOpen(customerId, monthOf(data.work_date))
-  ) {
-    return { success: false, error: SETTLED_ERROR };
-  }
-  getDb().run("UPDATE time_entries SET work_date = ?, minutes = ?, description = ? WHERE id = ?", [
-    data.work_date,
-    data.minutes,
-    data.description,
-    id,
-  ]);
-  return { success: true, data: getEntry(id)! };
-}
-
 export function deleteEntry(customerId: string, id: string): Result<null> {
-  const existing = getEntry(id);
-  if (!existing || existing.customer_id !== customerId) {
-    return { success: false, error: "Not found" };
-  }
+  const existing = getDb()
+    .query("SELECT * FROM time_entries WHERE id = ? AND customer_id = ?")
+    .get(id, customerId) as TimeEntry | null;
+  if (!existing) return { success: false, error: "Not found" };
   if (!isMonthOpen(customerId, monthOf(existing.work_date))) {
     return { success: false, error: SETTLED_ERROR };
   }
@@ -225,50 +240,113 @@ export function deleteEntry(customerId: string, id: string): Result<null> {
   return { success: true, data: null };
 }
 
-// --- Balance and settlement -----------------------------------------------
+// --- Balance --------------------------------------------------------------
 
-function workedMinutesByMonth(customerId: string, year: string): Record<string, number> {
-  const rows = getDb()
-    .query(
-      `SELECT substr(work_date, 1, 7) as month, SUM(minutes) as minutes FROM time_entries
-       WHERE customer_id = ? AND substr(work_date, 1, 4) = ? GROUP BY month`,
-    )
-    .all(customerId, year) as { month: string; minutes: number }[];
+function getSettlement(customerId: string, month: string): TimeSettlement | null {
+  return getDb()
+    .query("SELECT * FROM time_settlements WHERE customer_id = ? AND month = ?")
+    .get(customerId, month) as TimeSettlement | null;
+}
+
+function minutesByMonth(sql: string, customerId: string, upTo: string): Record<string, number> {
+  const rows = getDb().query(sql).all(customerId, upTo) as { month: string; minutes: number }[];
   return Object.fromEntries(rows.map((r) => [r.month, r.minutes]));
 }
 
-const NO_TERMS: Omit<TimeBillingTerms, "customer_id"> = {
-  hourly_rate: 0,
-  included_minutes_per_month: 0,
-  included_from: null,
-};
+function walkTo(customerId: string, month: string) {
+  const terms = getTerms(customerId) ?? {
+    hourly_rate: 0,
+    included_minutes_per_month: 0,
+    included_from: null,
+  };
+  const after = getDb()
+    .query(
+      "SELECT month, credit_after_minutes FROM time_settlements WHERE customer_id = ? AND month < ? ORDER BY month DESC LIMIT 1",
+    )
+    .get(customerId, month) as { month: string; credit_after_minutes: number } | null;
+  const worked = minutesByMonth(
+    `SELECT substr(work_date, 1, 7) as month, SUM(minutes) as minutes FROM time_entries
+     WHERE customer_id = ? AND substr(work_date, 1, 7) <= ? GROUP BY month`,
+    customerId,
+    month,
+  );
+  const released = minutesByMonth(
+    `SELECT month, SUM(minutes) as minutes FROM time_credit_releases
+     WHERE customer_id = ? AND month <= ? GROUP BY month`,
+    customerId,
+    month,
+  );
+  return calculateMonthBalance(terms, after, worked, released, month);
+}
 
-export function getMonthOverview(
-  customerId: string,
-  month: string,
-): {
-  terms: TimeBillingTerms | null;
-  entries: TimeEntry[];
-  balance: MonthBalance;
-  settlement: TimeSettlement | null;
-  open: boolean;
-} {
+/** A closed month reports what was billed; an open one is calculated live. */
+export function getMonthBalance(customerId: string, month: string): MonthBalance {
+  return getSettlement(customerId, month) ?? walkTo(customerId, month).balance;
+}
+
+/** Credit that expired at the end of `year`, and how much of it was released again. */
+export function getExpiredCredit(customerId: string, year: string): ExpiredCredit {
+  const minutes = getMonthBalance(customerId, `${year}-12`).credit_after_minutes;
+  const released = getDb()
+    .query(
+      "SELECT COALESCE(SUM(minutes), 0) as minutes FROM time_credit_releases WHERE customer_id = ? AND expired_year = ?",
+    )
+    .get(customerId, year) as { minutes: number };
+  return { year, minutes, released_minutes: released.minutes };
+}
+
+export function getMonthOverview(customerId: string, month: string) {
   const terms = getTerms(customerId);
-  const settlement = getDb()
-    .query("SELECT * FROM time_settlements WHERE customer_id = ? AND month = ?")
-    .get(customerId, month) as TimeSettlement | null;
+  const previousYear = String(Number(month.slice(0, 4)) - 1);
   return {
     terms,
     entries: listEntries(customerId, month),
-    balance: calculateMonthBalance(
-      terms ?? NO_TERMS,
-      workedMinutesByMonth(customerId, month.slice(0, 4)),
-      month,
-    ),
-    settlement,
+    releases: getDb()
+      .query(
+        "SELECT * FROM time_credit_releases WHERE customer_id = ? AND month = ? ORDER BY created_at",
+      )
+      .all(customerId, month) as CreditRelease[],
+    balance: getMonthBalance(customerId, month),
+    expired: terms?.included_from ? getExpiredCredit(customerId, previousYear) : null,
+    settlement: getSettlement(customerId, month),
     open: isMonthOpen(customerId, month),
   };
 }
+
+// --- Releasing expired credit ---------------------------------------------
+
+export function releaseExpiredCredit(
+  customerId: string,
+  data: { month: string; expired_year: string; minutes: number },
+): Result<CreditRelease> {
+  if (!isMonthOpen(customerId, data.month)) return { success: false, error: SETTLED_ERROR };
+  if (data.month.slice(0, 4) <= data.expired_year) {
+    return { success: false, error: "Credit can only be released after it expired" };
+  }
+  const expired = getExpiredCredit(customerId, data.expired_year);
+  if (data.minutes > expired.minutes - expired.released_minutes) {
+    return { success: false, error: "More minutes than expired" };
+  }
+  const row = getDb()
+    .query(
+      `INSERT INTO time_credit_releases (customer_id, month, minutes, expired_year)
+       VALUES (?, ?, ?, ?) RETURNING *`,
+    )
+    .get(customerId, data.month, data.minutes, data.expired_year) as CreditRelease;
+  return { success: true, data: row };
+}
+
+export function deleteRelease(customerId: string, id: string): Result<null> {
+  const release = getDb()
+    .query("SELECT * FROM time_credit_releases WHERE id = ? AND customer_id = ?")
+    .get(id, customerId) as CreditRelease | null;
+  if (!release) return { success: false, error: "Not found" };
+  if (!isMonthOpen(customerId, release.month)) return { success: false, error: SETTLED_ERROR };
+  getDb().run("DELETE FROM time_credit_releases WHERE id = ?", [id]);
+  return { success: true, data: null };
+}
+
+// --- Settlement -----------------------------------------------------------
 
 function formatMinutes(minutes: number): string {
   const h = Math.floor(minutes / 60);
@@ -299,6 +377,9 @@ export function buildTimeStatement(entries: TimeEntry[], balance: MonthBalance):
     ),
     "",
     `Summe: ${formatMinutes(balance.worked_minutes)}`,
+    ...(balance.released_minutes > 0
+      ? [`Freigegebenes Guthaben: ${formatMinutes(balance.released_minutes)}`]
+      : []),
     `Davon aus Zeitguthaben: ${formatMinutes(balance.credit_used_minutes)}`,
     `Verbleibend: ${formatMinutes(balance.overage_minutes)}, aufgerundet auf 15 Minuten: ${formatMinutes(balance.billed_minutes)}`,
     `Restliches Zeitguthaben: ${formatMinutes(balance.credit_after_minutes)}`,
@@ -307,10 +388,10 @@ export function buildTimeStatement(entries: TimeEntry[], balance: MonthBalance):
 }
 
 /**
- * Closes a past month. Work beyond the credit becomes a draft invoice with
- * the time statement in its notes; a month fully covered by credit is closed
- * without an invoice. Entries of a closed month can no longer change, since
- * every later month's credit depends on them.
+ * Closes a past month and stores its balance. Work beyond the credit becomes
+ * a draft invoice with the time statement in its notes; a month fully covered
+ * by credit is closed without an invoice. Entries and releases of a closed
+ * month can no longer change, since every later month's credit depends on them.
  */
 export function settleMonth(
   customerId: string,
@@ -329,17 +410,18 @@ export function settleMonth(
     .get(customerId, month, customerId);
   if (earlierOpen) return { success: false, error: "Settle earlier months first" };
 
-  const { terms, entries, balance } = getMonthOverview(customerId, month);
+  const terms = getTerms(customerId);
+  const balance = walkTo(customerId, month).balance;
   if (balance.billed_minutes > 0 && (!terms || terms.hourly_rate <= 0)) {
     return { success: false, error: "Set an hourly rate first" };
   }
 
   const db = getDb();
-  const settlement = db.transaction(() => {
+  db.transaction(() => {
     let invoiceId: string | null = null;
     if (balance.billed_minutes > 0 && terms) {
       const paymentTerms = getSetting("default_payment_terms");
-      const invoice = createInvoice({
+      invoiceId = createInvoice({
         customer_id: customerId,
         issue_date: today,
         due_date: dueDateFromTerms(today, paymentTerms),
@@ -347,7 +429,7 @@ export function settleMonth(
         service_period_start: `${month}-01`,
         service_period_end: lastDayOfMonth(month),
         currency: getBaseCurrency(),
-        notes: buildTimeStatement(entries, balance),
+        notes: buildTimeStatement(listEntries(customerId, month), balance),
         items: [
           {
             description: `Leistungen nach Aufwand, ${monthLabel(month)}`,
@@ -356,27 +438,30 @@ export function settleMonth(
             unit: "hour",
           },
         ],
-      });
-      invoiceId = invoice.id;
+      }).id;
     }
     db.run(
-      `INSERT INTO time_settlements (customer_id, month, worked_minutes, credit_used_minutes, billed_minutes, invoice_id)
-       VALUES (?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO time_settlements (customer_id, month, worked_minutes, released_minutes,
+         credit_before_minutes, credit_used_minutes, credit_after_minutes, overage_minutes,
+         billed_minutes, amount, invoice_id)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         customerId,
         month,
         balance.worked_minutes,
+        balance.released_minutes,
+        balance.credit_before_minutes,
         balance.credit_used_minutes,
+        balance.credit_after_minutes,
+        balance.overage_minutes,
         balance.billed_minutes,
+        balance.amount,
         invoiceId,
       ],
     );
-    return db
-      .query("SELECT * FROM time_settlements WHERE customer_id = ? AND month = ?")
-      .get(customerId, month) as TimeSettlement;
   })();
 
-  return { success: true, data: settlement };
+  return { success: true, data: getSettlement(customerId, month)! };
 }
 
 /** Reopens the latest closed month, as long as its invoice is still a draft. */
@@ -384,9 +469,7 @@ export function reopenMonth(customerId: string, month: string): Result<null> {
   if (latestSettledMonth(customerId) !== month) {
     return { success: false, error: "Only the latest settled month can be reopened" };
   }
-  const settlement = getDb()
-    .query("SELECT invoice_id FROM time_settlements WHERE customer_id = ? AND month = ?")
-    .get(customerId, month) as { invoice_id: string | null };
+  const settlement = getSettlement(customerId, month)!;
   if (settlement.invoice_id) {
     const invoice = getInvoice(settlement.invoice_id);
     if (invoice && invoice.status !== "draft") {

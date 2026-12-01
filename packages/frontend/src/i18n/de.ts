@@ -1663,7 +1663,7 @@ const de: TranslationKeys = {
     included_minutes: "Inklusive Minuten pro Monat",
     included_from: "Inklusive ab",
     terms_hint:
-      "Nicht genutzte Minuten werden bis zum 31. Dezember angesammelt. Was darüber hinausgeht, wird abgerechnet und pro Monat auf 15 Minuten aufgerundet.",
+      "Nicht genutzte Minuten werden bis zum 31. Dezember angesammelt. Der Rest verfällt dann und wird ausgewiesen, damit du ihn wieder freigeben kannst. Was über das Guthaben hinausgeht, wird abgerechnet und pro Monat auf 15 Minuten aufgerundet.",
     no_terms: "Noch keine Konditionen hinterlegt.",
     terms_summary: "{{rate}} pro Stunde, {{minutes}} Min. pro Monat inklusive ab {{from}}",
     date: "Datum",
@@ -1685,6 +1685,12 @@ const de: TranslationKeys = {
     open_invoice: "Rechnung öffnen",
     reopen: "Monat wieder öffnen",
     month_not_over: "Ein Monat lässt sich abschließen, sobald er vorbei ist.",
+    released: "Freigegebenes Guthaben",
+    expired: "Verfallen am 31.12.{{year}}: {{minutes}}.",
+    expired_released: "Davon wieder freigegeben: {{minutes}}.",
+    release: "{{minutes}} freigeben",
+    release_entry: "{{minutes}} aus dem {{year}} verfallenen Guthaben freigegeben",
+    undo_release: "Freigabe zurücknehmen",
     saved: "Gespeichert",
   },
 

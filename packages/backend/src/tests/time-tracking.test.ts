@@ -11,6 +11,9 @@ import {
   calculateMonthBalance,
   createEntry,
   deleteEntry,
+  getExpiredCredit,
+  getMonthBalance,
+  releaseExpiredCredit,
   reopenMonth,
   saveTerms,
   settleMonth,
@@ -56,9 +59,11 @@ function log(customerId: string, work_date: string, minutes: number) {
 
 describe("calculateMonthBalance", () => {
   const terms = { hourly_rate: 70, included_minutes_per_month: 30, included_from: "2027-01" };
+  const balanceFor = (worked: Record<string, number>, month: string, released = {}) =>
+    calculateMonthBalance(terms, null, worked, released, month);
 
   test("unused minutes roll over within the year", () => {
-    const balance = calculateMonthBalance(terms, { "2027-03": 80 }, "2027-03");
+    const { balance } = balanceFor({ "2027-03": 80 }, "2027-03");
     expect(balance.credit_before_minutes).toBe(90);
     expect(balance.credit_used_minutes).toBe(80);
     expect(balance.billed_minutes).toBe(0);
@@ -66,22 +71,31 @@ describe("calculateMonthBalance", () => {
   });
 
   test("only the rest beyond the credit is billed, rounded up once for the month", () => {
-    const balance = calculateMonthBalance(terms, { "2027-01": 31, "2027-02": 47 }, "2027-02");
+    const { balance } = balanceFor({ "2027-01": 31, "2027-02": 47 }, "2027-02");
     expect(balance.credit_before_minutes).toBe(30);
     expect(balance.overage_minutes).toBe(17);
     expect(balance.billed_minutes).toBe(30);
     expect(balance.amount).toBe(35);
   });
 
-  test("credit starts in the year again on January 1", () => {
-    const balance = calculateMonthBalance(terms, {}, "2028-01");
+  test("credit left on December 31 is reported as expired, not carried over", () => {
+    const { balance, expired } = balanceFor({ "2027-12": 60 }, "2028-01");
+    expect(expired).toEqual({ "2027": 300 });
     expect(balance.credit_before_minutes).toBe(30);
+  });
+
+  test("released minutes add to the month they are released in", () => {
+    const { balance } = balanceFor({ "2028-02": 100 }, "2028-02", { "2028-02": 45 });
+    expect(balance.credit_before_minutes).toBe(105);
+    expect(balance.billed_minutes).toBe(0);
   });
 
   test("no credit accrues before the contract starts", () => {
     const late = { ...terms, included_from: "2027-03" };
-    expect(calculateMonthBalance(late, { "2027-02": 10 }, "2027-02").billed_minutes).toBe(15);
-    expect(calculateMonthBalance(late, {}, "2027-04").credit_before_minutes).toBe(60);
+    const run = (worked: Record<string, number>, month: string) =>
+      calculateMonthBalance(late, null, worked, {}, month).balance;
+    expect(run({ "2027-02": 10 }, "2027-02").billed_minutes).toBe(15);
+    expect(run({}, "2027-04").credit_before_minutes).toBe(60);
   });
 });
 
@@ -176,5 +190,37 @@ describe("settling a month", () => {
     expect(html).toContain("Aufstellung der Zeiten, Januar 2027");
     expect(html).toContain("10.01.2027  0:50 h  Änderung");
     expect(html).not.toContain("<strong>Leistungszeitraum:</strong> Aufstellung");
+  });
+});
+
+describe("credit over time", () => {
+  test("changing the allowance does not rewrite credit a closed month already used", () => {
+    const customerId = makeCustomer();
+    log(customerId, "2027-01-10", 10);
+    settleMonth(customerId, "2027-01", TODAY);
+    saveTerms(customerId, {
+      hourly_rate: 70,
+      included_minutes_per_month: 60,
+      included_from: "2027-01",
+    });
+
+    expect(getMonthBalance(customerId, "2027-01").credit_after_minutes).toBe(20);
+    expect(getMonthBalance(customerId, "2027-02").credit_before_minutes).toBe(80);
+  });
+
+  test("expired credit can be released into an open month, but not more than expired", () => {
+    const customerId = makeCustomer();
+    log(customerId, "2027-12-01", 60);
+    expect(getExpiredCredit(customerId, "2027")).toEqual({
+      year: "2027",
+      minutes: 300,
+      released_minutes: 0,
+    });
+
+    const release = { month: "2028-03", expired_year: "2027" };
+    expect(releaseExpiredCredit(customerId, { ...release, minutes: 301 }).success).toBe(false);
+    expect(releaseExpiredCredit(customerId, { ...release, minutes: 120 }).success).toBe(true);
+    expect(releaseExpiredCredit(customerId, { ...release, minutes: 181 }).success).toBe(false);
+    expect(getMonthBalance(customerId, "2028-03").credit_before_minutes).toBe(90 + 120);
   });
 });

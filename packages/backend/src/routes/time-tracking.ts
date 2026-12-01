@@ -14,6 +14,12 @@ const termsSchema = z.object({
   included_from: month.nullable(),
 });
 
+const releaseSchema = z.object({
+  month,
+  expired_year: z.string().regex(/^\d{4}$/),
+  minutes: z.number().int().min(1),
+});
+
 const entrySchema = z.object({
   work_date: isoDate,
   minutes: z
@@ -60,22 +66,32 @@ timeTrackingRoutes.post(
   },
 );
 
-timeTrackingRoutes.put(
-  "/:customerId/entries/:id",
-  requirePermission("invoices", "update"),
-  async (c) => {
-    const parsed = entrySchema.parse(await c.req.json());
-    const result = timeTracking.updateEntry(c.req.param("customerId"), c.req.param("id"), parsed);
-    if (!result.success) return c.json(fail(result.error), statusFor(result.error));
-    return c.json({ success: true, data: result.data });
-  },
-);
-
 timeTrackingRoutes.delete(
   "/:customerId/entries/:id",
   requirePermission("invoices", "update"),
   (c) => {
     const result = timeTracking.deleteEntry(c.req.param("customerId"), c.req.param("id"));
+    if (!result.success) return c.json(fail(result.error), statusFor(result.error));
+    return c.json({ success: true });
+  },
+);
+
+timeTrackingRoutes.post(
+  "/:customerId/releases",
+  requirePermission("invoices", "create"),
+  async (c) => {
+    const parsed = releaseSchema.parse(await c.req.json());
+    const result = timeTracking.releaseExpiredCredit(c.req.param("customerId"), parsed);
+    if (!result.success) return c.json(fail(result.error), 409);
+    return c.json({ success: true, data: result.data }, 201);
+  },
+);
+
+timeTrackingRoutes.delete(
+  "/:customerId/releases/:id",
+  requirePermission("invoices", "update"),
+  (c) => {
+    const result = timeTracking.deleteRelease(c.req.param("customerId"), c.req.param("id"));
     if (!result.success) return c.json(fail(result.error), statusFor(result.error));
     return c.json({ success: true });
   },

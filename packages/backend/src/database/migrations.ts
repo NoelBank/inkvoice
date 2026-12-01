@@ -1235,11 +1235,25 @@ const MIGRATIONS: Migration[] = [
           customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
           month TEXT NOT NULL,
           worked_minutes INTEGER NOT NULL,
+          released_minutes INTEGER NOT NULL,
+          credit_before_minutes INTEGER NOT NULL,
           credit_used_minutes INTEGER NOT NULL,
+          credit_after_minutes INTEGER NOT NULL,
+          overage_minutes INTEGER NOT NULL,
           billed_minutes INTEGER NOT NULL,
+          amount REAL NOT NULL,
           invoice_id TEXT REFERENCES invoices(id) ON DELETE SET NULL,
           created_at TEXT DEFAULT (datetime('now')),
           PRIMARY KEY (customer_id, month)
+        );
+
+        CREATE TABLE IF NOT EXISTS time_credit_releases (
+          id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
+          customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+          month TEXT NOT NULL,
+          minutes INTEGER NOT NULL CHECK (minutes > 0),
+          expired_year TEXT NOT NULL,
+          created_at TEXT DEFAULT (datetime('now'))
         );
       `);
     },

@@ -1,5 +1,5 @@
 import { Plus, Trash2 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import { api, type TimeMonthOverview } from "@/api/client";
@@ -35,7 +35,9 @@ interface Props {
 export function CustomerTimeCard({ customerId, canEdit }: Props) {
   const { t, language } = useTranslation();
   const navigate = useNavigate();
-  const currency = useSettingsStore((s) => s.settings.currency || "EUR");
+  const currency = useSettingsStore(
+    (s) => s.settings.base_currency || s.settings.currency || "EUR",
+  );
   const currentMonth = todayIso().slice(0, 7);
 
   const [month, setMonth] = useState(currentMonth);
@@ -48,9 +50,13 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
   });
   const [entry, setEntry] = useState({ work_date: todayIso(), minutes: 0, description: "" });
   const [busy, setBusy] = useState(false);
+  const [reloadCount, setReloadCount] = useState(0);
+  const load = () => setReloadCount((n) => n + 1);
 
-  const load = useCallback(() => {
+  useEffect(() => {
+    let current = true;
     api.getTimeMonth(customerId, month).then((r) => {
+      if (!current) return;
       setOverview(r.data);
       if (r.data.terms) {
         setTerms({
@@ -60,9 +66,10 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
         });
       }
     });
-  }, [customerId, month, currentMonth]);
-
-  useEffect(load, [load]);
+    return () => {
+      current = false;
+    };
+  }, [customerId, month, currentMonth, reloadCount]);
 
   useEffect(() => {
     const date = month === currentMonth ? todayIso() : `${month}-01`;
@@ -101,12 +108,26 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
     });
 
   if (!overview) return null;
-  const { balance, settlement } = overview;
+  const { balance, settlement, expired } = overview;
+  const blocked = busy || balance.month !== month;
   const editable = canEdit && overview.open;
   const monthOver = month < currentMonth;
+  const releasable = expired ? expired.minutes - expired.released_minutes : 0;
+
+  const releaseExpired = () =>
+    run(() =>
+      api.releaseExpiredCredit(customerId, {
+        month,
+        expired_year: expired!.year,
+        minutes: releasable,
+      }),
+    );
 
   const balanceRows: Array<[string, string]> = [
     [t("time_tracking.worked"), formatMinutes(balance.worked_minutes)],
+    ...(balance.released_minutes > 0
+      ? [[t("time_tracking.released"), formatMinutes(balance.released_minutes)] as [string, string]]
+      : []),
     [t("time_tracking.credit_before"), formatMinutes(balance.credit_before_minutes)],
     [t("time_tracking.credit_used"), formatMinutes(balance.credit_used_minutes)],
     [t("time_tracking.billable"), formatMinutes(balance.billed_minutes)],
@@ -161,7 +182,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
               </div>
               <p className="text-muted-foreground">{t("time_tracking.terms_hint")}</p>
               <div className="flex gap-2">
-                <Button size="sm" onClick={saveTerms} disabled={busy}>
+                <Button size="sm" onClick={saveTerms} disabled={blocked}>
                   {t("common.save")}
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setEditingTerms(false)}>
@@ -208,7 +229,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                       size="icon-sm"
                       variant="ghost"
                       aria-label={t("common.delete")}
-                      disabled={busy}
+                      disabled={blocked}
                       onClick={() => run(() => api.deleteTimeEntry(customerId, e.id))}
                     >
                       <Trash2 className="h-4 w-4" />
@@ -253,7 +274,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                 size="sm"
                 className="justify-self-end"
                 onClick={addEntry}
-                disabled={busy || entry.minutes <= 0 || !entry.description.trim()}
+                disabled={blocked || entry.minutes <= 0 || !entry.description.trim()}
               >
                 <Plus className="h-4 w-4" />
                 {t("time_tracking.add_entry")}
@@ -261,6 +282,52 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
             </div>
           )}
         </section>
+
+        {expired && expired.minutes > 0 && (
+          <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <span className="text-muted-foreground">
+              {t("time_tracking.expired", {
+                year: expired.year,
+                minutes: formatMinutes(expired.minutes),
+              })}
+              {expired.released_minutes > 0 &&
+                ` ${t("time_tracking.expired_released", {
+                  minutes: formatMinutes(expired.released_minutes),
+                })}`}
+            </span>
+            {editable && releasable > 0 && (
+              <Button size="sm" variant="outline" disabled={blocked} onClick={releaseExpired}>
+                {t("time_tracking.release", { minutes: formatMinutes(releasable) })}
+              </Button>
+            )}
+          </section>
+        )}
+
+        {overview.releases.length > 0 && (
+          <ul className="divide-y text-sm">
+            {overview.releases.map((r) => (
+              <li key={r.id} className="flex items-center gap-3 py-2">
+                <span className="flex-1 text-muted-foreground">
+                  {t("time_tracking.release_entry", {
+                    minutes: formatMinutes(r.minutes),
+                    year: r.expired_year,
+                  })}
+                </span>
+                {editable && (
+                  <Button
+                    size="icon-sm"
+                    variant="ghost"
+                    aria-label={t("time_tracking.undo_release")}
+                    disabled={blocked}
+                    onClick={() => run(() => api.deleteCreditRelease(customerId, r.id))}
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </Button>
+                )}
+              </li>
+            ))}
+          </ul>
+        )}
 
         <section className="space-y-1 text-sm">
           {balanceRows.map(([label, value]) => (
@@ -293,7 +360,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                   <Button
                     size="sm"
                     variant="ghost"
-                    disabled={busy}
+                    disabled={blocked}
                     onClick={() => run(() => api.reopenTimeMonth(customerId, month))}
                   >
                     {t("time_tracking.reopen")}
@@ -303,7 +370,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
             ) : monthOver ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-muted-foreground">{t("time_tracking.settle_hint")}</span>
-                <Button size="sm" onClick={settle} disabled={busy}>
+                <Button size="sm" onClick={settle} disabled={blocked}>
                   {t("time_tracking.settle")}
                 </Button>
               </div>
