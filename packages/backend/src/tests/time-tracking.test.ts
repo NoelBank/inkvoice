@@ -208,19 +208,24 @@ describe("credit over time", () => {
     expect(getMonthBalance(customerId, "2027-02").credit_before_minutes).toBe(80);
   });
 
-  test("expired credit can be released into an open month, but not more than expired", () => {
+  test("expired credit is fixed once December is closed and can be released, not more", () => {
     const customerId = makeCustomer();
     log(customerId, "2027-12-01", 60);
+    const release = { month: "2028-03", expired_year: "2027" };
+    expect(releaseExpiredCredit(customerId, { ...release, minutes: 30 }).success).toBe(false);
+
+    expect(settleMonth(customerId, "2027-12", "2028-02-01").success).toBe(true);
+    expect(getMonthBalance(customerId, "2027-06").worked_minutes).toBe(0);
     expect(getExpiredCredit(customerId, "2027")).toEqual({
       year: "2027",
       minutes: 300,
       released_minutes: 0,
     });
 
-    const release = { month: "2028-03", expired_year: "2027" };
     expect(releaseExpiredCredit(customerId, { ...release, minutes: 301 }).success).toBe(false);
     expect(releaseExpiredCredit(customerId, { ...release, minutes: 120 }).success).toBe(true);
     expect(releaseExpiredCredit(customerId, { ...release, minutes: 181 }).success).toBe(false);
     expect(getMonthBalance(customerId, "2028-03").credit_before_minutes).toBe(90 + 120);
+    expect(reopenMonth(customerId, "2027-12").success).toBe(false);
   });
 });

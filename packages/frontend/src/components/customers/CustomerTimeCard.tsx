@@ -42,6 +42,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
 
   const [month, setMonth] = useState(currentMonth);
   const [overview, setOverview] = useState<TimeMonthOverview | null>(null);
+  const [loadedFor, setLoadedFor] = useState("");
   const [editingTerms, setEditingTerms] = useState(false);
   const [terms, setTerms] = useState({
     hourly_rate: 0,
@@ -58,6 +59,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
     api.getTimeMonth(customerId, month).then((r) => {
       if (!current) return;
       setOverview(r.data);
+      setLoadedFor(`${customerId}:${month}`);
       if (r.data.terms) {
         setTerms({
           hourly_rate: r.data.terms.hourly_rate,
@@ -109,19 +111,12 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
 
   if (!overview) return null;
   const { balance, settlement, expired } = overview;
-  const blocked = busy || balance.month !== month;
+  const blocked = busy || loadedFor !== `${customerId}:${month}`;
   const editable = canEdit && overview.open;
   const monthOver = month < currentMonth;
-  const releasable = expired ? expired.minutes - expired.released_minutes : 0;
 
-  const releaseExpired = () =>
-    run(() =>
-      api.releaseExpiredCredit(customerId, {
-        month,
-        expired_year: expired!.year,
-        minutes: releasable,
-      }),
-    );
+  const releaseExpired = (year: string, minutes: number) =>
+    run(() => api.releaseExpiredCredit(customerId, { month, expired_year: year, minutes }));
 
   const balanceRows: Array<[string, string]> = [
     [t("time_tracking.worked"), formatMinutes(balance.worked_minutes)],
@@ -283,25 +278,33 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
           )}
         </section>
 
-        {expired && expired.minutes > 0 && (
-          <section className="flex flex-wrap items-center justify-between gap-2 text-sm">
-            <span className="text-muted-foreground">
-              {t("time_tracking.expired", {
-                year: expired.year,
-                minutes: formatMinutes(expired.minutes),
-              })}
-              {expired.released_minutes > 0 &&
-                ` ${t("time_tracking.expired_released", {
-                  minutes: formatMinutes(expired.released_minutes),
-                })}`}
-            </span>
-            {editable && releasable > 0 && (
-              <Button size="sm" variant="outline" disabled={blocked} onClick={releaseExpired}>
-                {t("time_tracking.release", { minutes: formatMinutes(releasable) })}
-              </Button>
-            )}
-          </section>
-        )}
+        {expired.map((e) => {
+          const releasable = e.minutes - e.released_minutes;
+          return (
+            <section
+              key={e.year}
+              className="flex flex-wrap items-center justify-between gap-2 text-sm"
+            >
+              <span className="text-muted-foreground">
+                {t("time_tracking.expired", { year: e.year, minutes: formatMinutes(e.minutes) })}
+                {e.released_minutes > 0 &&
+                  ` ${t("time_tracking.expired_released", {
+                    minutes: formatMinutes(e.released_minutes),
+                  })}`}
+              </span>
+              {editable && releasable > 0 && (
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={blocked}
+                  onClick={() => releaseExpired(e.year, releasable)}
+                >
+                  {t("time_tracking.release", { minutes: formatMinutes(releasable) })}
+                </Button>
+              )}
+            </section>
+          );
+        })}
 
         {overview.releases.length > 0 && (
           <ul className="divide-y text-sm">
@@ -352,6 +355,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                     <Button
                       size="sm"
                       variant="outline"
+                      disabled={blocked}
                       onClick={() => navigate(`/invoices/${settlement.invoice_id}`)}
                     >
                       {t("time_tracking.open_invoice")}

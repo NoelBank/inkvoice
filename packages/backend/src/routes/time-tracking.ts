@@ -5,7 +5,12 @@ import * as timeTracking from "../services/time-tracking.service";
 
 const timeTrackingRoutes = new Hono();
 
-const isoDate = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), {
+    message: "Expected a calendar date",
+  });
 const month = z.string().refine(timeTracking.isMonth, "Expected YYYY-MM");
 
 const termsSchema = z.object({
@@ -27,7 +32,7 @@ const entrySchema = z.object({
     .int()
     .min(1)
     .max(24 * 60),
-  description: z.string().trim().min(1).max(500),
+  description: z.string().trim().min(1).max(200),
 });
 
 function fail(error: string) {

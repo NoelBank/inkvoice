@@ -35,7 +35,7 @@ export interface TimeMonthOverview {
   } | null;
   entries: Array<{ id: string; work_date: string; minutes: number; description: string }>;
   releases: Array<{ id: string; month: string; minutes: number; expired_year: string }>;
-  expired: { year: string; minutes: number; released_minutes: number } | null;
+  expired: Array<{ year: string; minutes: number; released_minutes: number }>;
   balance: {
     month: string;
     worked_minutes: number;

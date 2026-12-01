@@ -16,7 +16,7 @@ On the customer page, the **Time** card has **Edit terms**:
 
 1. Every month from **Included from** adds the included minutes to the customer's credit.
 2. Unused credit rolls over to the following months. On December 31 the rest expires, and January starts again with one month's minutes.
-3. Expired credit is not dropped silently. The card shows it in the following year ("Credit expired on Dec 31"), and **Release** adds it back to the month you are looking at. You cannot release more than expired, and **Undo release** takes it back while that month is open.
+3. Expired credit is not dropped silently. Once December is closed, the card shows it in every later year ("Credit expired on Dec 31"), and **Release** adds it back to the month you are looking at. You cannot release more than expired, **Undo release** takes it back while that month is open, and December cannot be reopened while releases of its credit exist.
 4. Time logged in a month draws on the credit first.
 5. Only the rest is billed. It is rounded up to the next 15 minutes once per month, not per entry.
 6. A closed month stores its balance. Changing the terms later only affects months that are still open.
@@ -31,7 +31,7 @@ Time is entered minute by minute with a date and a description. Once a month is 
 - closes a month fully covered by credit without an invoice;
 - locks the month's entries, since every later month's credit depends on them.
 
-Months are closed in order. **Reopen month** undoes the latest closed month as long as its invoice is still a draft; the draft is moved to the trash.
+Months are closed in order; earlier months without any time or release are closed along with the next one. **Reopen month** undoes the latest closed month as long as its invoice is still a draft; the draft is moved to the trash.
 
 The built-in **Deutsch** template prints the notes below the totals whenever the invoice has a service date or period. Invoice notes may now be up to 20,000 characters, so a long statement stays editable.
 
