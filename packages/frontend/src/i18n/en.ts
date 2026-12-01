@@ -1288,6 +1288,7 @@ const en = {
     quote_not_found: "This quote link is invalid or has been removed.",
     document_unavailable: "This document could not be loaded. Please try again later.",
     payment_failed: "Payment could not be started. Please try again.",
+    back_to_invoice: "Back to the invoice",
     payment_received: "Thank you! Your payment is being processed.",
     redirecting: "Redirecting...",
     pay_with: "Pay with {{method}}",

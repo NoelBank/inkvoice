@@ -135,7 +135,12 @@ export default function PublicInvoice() {
     <div>
       {paymentDone && (
         <p className="mx-auto my-4 max-w-sm rounded-xl border bg-card p-4 text-center text-sm print:hidden">
-          {t("public.payment_received")}
+          {t("public.payment_received")}{" "}
+          {invoiceData?.status !== "paid" && (
+            <a className="underline" href={`/public/invoice/${shareToken}`}>
+              {t("public.back_to_invoice")}
+            </a>
+          )}
         </p>
       )}
       <iframe

@@ -1321,6 +1321,7 @@ const de: TranslationKeys = {
     quote_not_found: "Dieser Angebotslink ist ungültig oder wurde entfernt.",
     document_unavailable:
       "Dieses Dokument konnte nicht geladen werden. Bitte versuchen Sie es später erneut.",
+    back_to_invoice: "Zur Rechnung",
     payment_received: "Vielen Dank! Ihre Zahlung wird verarbeitet.",
     payment_failed: "Die Zahlung konnte nicht gestartet werden. Bitte versuchen Sie es erneut.",
     redirecting: "Weiterleitung...",

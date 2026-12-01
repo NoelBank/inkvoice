@@ -26,11 +26,14 @@ export function mollieLocale(locale: string | null | undefined): string | undefi
   return MOLLIE_LOCALE[language];
 }
 
-/** Mollie cannot call back to a machine on a private network. */
+/**
+ * The configured public URL wins over the request's origin, which the caller
+ * controls. Mollie cannot call back to a machine on a private network.
+ */
 export function webhookUrlFor(successUrl: string): string | undefined {
-  const url = new URL(successUrl);
-  if (url.hostname === "localhost" || url.hostname === "127.0.0.1") return undefined;
-  return `${url.origin}/api/v1/webhooks/mollie`;
+  const base = new URL(getEnv().PUBLIC_BASE_URL || successUrl);
+  if (base.hostname === "localhost" || base.hostname === "127.0.0.1") return undefined;
+  return `${base.origin}/api/v1/webhooks/mollie`;
 }
 
 const RECORDED_METHOD: Record<string, string> = {

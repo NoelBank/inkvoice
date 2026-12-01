@@ -6,7 +6,7 @@ import { closeDatabase, getDb, initDatabase } from "../database/connection";
 import { runMigrations } from "../database/migrations";
 import { seed } from "../database/seed";
 import { createInvoice, finaliseForSending, getInvoice } from "../services/invoice.service";
-import { buildPaymentBody } from "../services/payment-gateways/mollie.gateway";
+import { buildPaymentBody, webhookUrlFor } from "../services/payment-gateways/mollie.gateway";
 import { resetEnvCache } from "../utils/env";
 
 const TEST_DB = "./data/test-mollie.db";
@@ -120,6 +120,19 @@ describe("Mollie webhook", () => {
 });
 
 describe("Mollie checkout", () => {
+  test("the webhook goes to the configured public URL, not the caller's origin", () => {
+    process.env.PUBLIC_BASE_URL = "https://invoices.example";
+    resetEnvCache();
+    try {
+      expect(webhookUrlFor("https://attacker.example/public/invoice/tok?payment=done")).toBe(
+        "https://invoices.example/api/v1/webhooks/mollie",
+      );
+    } finally {
+      delete process.env.PUBLIC_BASE_URL;
+      resetEnvCache();
+    }
+  });
+
   test("the payment carries the invoice, the amount and a public webhook", () => {
     const body = buildPaymentBody({
       invoiceId: "inv1",

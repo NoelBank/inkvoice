@@ -1,6 +1,7 @@
 import type { Context } from "hono";
 import { Hono } from "hono";
 import { getGateway } from "../services/payment-gateways/registry";
+import { logger } from "../utils/logger";
 
 const webhooks = new Hono();
 
@@ -15,8 +16,8 @@ async function handleGatewayWebhook(c: Context, gatewayId: string) {
     await gateway.handleWebhook({ rawBody, headers: c.req.header() });
     return c.json({ received: true });
   } catch (err) {
-    const message = err instanceof Error ? err.message : String(err);
-    return c.json({ error: `Webhook error: ${message}` }, 400);
+    logger.warn({ err, gatewayId }, "Payment webhook rejected");
+    return c.json({ error: "Webhook rejected" }, 400);
   }
 }
 
