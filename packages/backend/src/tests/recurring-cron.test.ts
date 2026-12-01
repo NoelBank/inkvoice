@@ -553,6 +553,20 @@ describe("recurring service period", () => {
     ]);
   });
 
+  test("dates late in a month stay in the target month", async () => {
+    const period = await generatePeriods(
+      { service_period_start: "2027-01-31", service_period_end: "2027-02-01" },
+      1,
+      2,
+    );
+    expect([period[1].service_period_start, period[1].service_period_end]).toEqual([
+      "2027-02-28",
+      "2027-03-01",
+    ]);
+    const single = await generatePeriods({ service_date: "2027-01-31" }, 1, 2);
+    expect(single[1].service_date).toBe("2027-02-28");
+  });
+
   test("a single service date moves forward by the schedule's interval", async () => {
     const invoices = await generatePeriods({ service_date: "2026-12-15" }, 1, 2);
     expect(invoices.map((i) => i.service_date)).toEqual(["2026-12-15", "2027-01-15"]);
