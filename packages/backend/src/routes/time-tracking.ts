@@ -7,7 +7,7 @@ const timeTrackingRoutes = new Hono();
 
 const isoDate = z
   .string()
-  .regex(/^\d{4}-\d{2}-\d{2}$/)
+  .regex(/^20\d{2}-\d{2}-\d{2}$/)
   .refine((v) => !Number.isNaN(Date.parse(v)) && new Date(v).toISOString().startsWith(v), {
     message: "Expected a calendar date",
   });
@@ -21,7 +21,7 @@ const termsSchema = z.object({
 
 const releaseSchema = z.object({
   month,
-  expired_year: z.string().regex(/^\d{4}$/),
+  expired_year: z.string().regex(/^20\d{2}$/),
   minutes: z.number().int().min(1),
 });
 

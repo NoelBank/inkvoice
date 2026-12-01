@@ -58,7 +58,7 @@ export interface ExpiredCredit {
 
 type Result<T> = { success: true; data: T } | { success: false; error: string };
 
-const MONTH_PATTERN = /^\d{4}-(0[1-9]|1[0-2])$/;
+const MONTH_PATTERN = /^20\d{2}-(0[1-9]|1[0-2])$/;
 
 export function isMonth(value: string): boolean {
   return MONTH_PATTERN.test(value);
@@ -70,8 +70,7 @@ function monthOf(date: string): string {
 
 function nextMonth(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  const year = (n: number) => String(n).padStart(4, "0");
-  return m === 12 ? `${year(y + 1)}-01` : `${year(y)}-${String(m + 1).padStart(2, "0")}`;
+  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
 }
 
 function lastDayOfMonth(month: string): string {

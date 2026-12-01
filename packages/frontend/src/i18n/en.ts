@@ -1648,6 +1648,7 @@ const en = {
     settled_without_invoice: "Closed. Everything was covered by credit.",
     open_invoice: "Open invoice",
     reopen: "Reopen month",
+    month_locked: "This month lies before a closed month and is locked.",
     month_not_over: "A month can be closed once it is over.",
     released: "Released credit",
     expired: "Credit expired on Dec 31, {{year}}: {{minutes}}.",

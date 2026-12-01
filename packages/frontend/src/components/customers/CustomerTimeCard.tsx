@@ -379,7 +379,11 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                 </Button>
               </div>
             ) : (
-              <p className="text-muted-foreground">{t("time_tracking.month_not_over")}</p>
+              <p className="text-muted-foreground">
+                {overview.open
+                  ? t("time_tracking.month_not_over")
+                  : t("time_tracking.month_locked")}
+              </p>
             )}
           </section>
         )}

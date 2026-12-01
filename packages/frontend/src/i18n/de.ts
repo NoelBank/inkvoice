@@ -1684,6 +1684,7 @@ const de: TranslationKeys = {
     settled_without_invoice: "Abgeschlossen. Alles war durch das Guthaben gedeckt.",
     open_invoice: "Rechnung öffnen",
     reopen: "Monat wieder öffnen",
+    month_locked: "Dieser Monat liegt vor einem abgeschlossenen Monat und ist gesperrt.",
     month_not_over: "Ein Monat lässt sich abschließen, sobald er vorbei ist.",
     released: "Freigegebenes Guthaben",
     expired: "Verfallen am 31.12.{{year}}: {{minutes}}.",
