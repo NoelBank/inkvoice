@@ -181,7 +181,7 @@ export default function CustomerView() {
             </CardContent>
           </Card>
 
-          {id && <CustomerTimeCard customerId={id} canEdit={canEdit} />}
+          {id && <CustomerTimeCard key={id} customerId={id} canEdit={canEdit} />}
         </div>
 
         <div className="space-y-6">

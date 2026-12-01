@@ -70,7 +70,8 @@ function monthOf(date: string): string {
 
 function nextMonth(month: string): string {
   const [y, m] = month.split("-").map(Number);
-  return m === 12 ? `${y + 1}-01` : `${y}-${String(m + 1).padStart(2, "0")}`;
+  const year = (n: number) => String(n).padStart(4, "0");
+  return m === 12 ? `${year(y + 1)}-01` : `${year(y)}-${String(m + 1).padStart(2, "0")}`;
 }
 
 function lastDayOfMonth(month: string): string {
@@ -279,9 +280,28 @@ function walkTo(customerId: string, month: string) {
   return calculateMonthBalance(terms, after, worked, released, month);
 }
 
-/** A closed month reports what was billed; an open one is calculated live. */
+/**
+ * A closed month reports what was billed; an open one is calculated live.
+ * A locked month without a snapshot lies before the first closed month and
+ * had no activity, so it stays empty whatever the terms say now.
+ */
 export function getMonthBalance(customerId: string, month: string): MonthBalance {
-  return getSettlement(customerId, month) ?? walkTo(customerId, month).balance;
+  const settlement = getSettlement(customerId, month);
+  if (settlement) return settlement;
+  if (!isMonthOpen(customerId, month)) {
+    return {
+      month,
+      worked_minutes: 0,
+      released_minutes: 0,
+      credit_before_minutes: 0,
+      credit_used_minutes: 0,
+      credit_after_minutes: 0,
+      overage_minutes: 0,
+      billed_minutes: 0,
+      amount: 0,
+    };
+  }
+  return walkTo(customerId, month).balance;
 }
 
 /**

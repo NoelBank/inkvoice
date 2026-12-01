@@ -33,7 +33,7 @@ Time is entered minute by minute with a date and a description. Once a month is 
 
 Months are closed in order; earlier months without any time or release are closed along with the next one. **Reopen month** undoes the latest closed month as long as its invoice is still a draft; the draft is moved to the trash.
 
-The built-in **Deutsch** template prints the notes below the totals whenever the invoice has a service date or period. Invoice notes may now be up to 20,000 characters, so a long statement stays editable.
+The built-in **Deutsch** template prints the notes below the totals whenever the invoice has a service date or period. Invoice notes have no length limit any more, so a long statement stays editable.
 
 ## API
 

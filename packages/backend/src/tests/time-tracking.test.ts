@@ -228,4 +228,22 @@ describe("credit over time", () => {
     expect(getMonthBalance(customerId, "2028-03").credit_before_minutes).toBe(90 + 120);
     expect(reopenMonth(customerId, "2027-12").success).toBe(false);
   });
+
+  test("moving the allowance start earlier does not refill months before the first close", () => {
+    const customerId = makeCustomer();
+    saveTerms(customerId, {
+      hourly_rate: 70,
+      included_minutes_per_month: 30,
+      included_from: "2027-03",
+    });
+    log(customerId, "2027-03-02", 10);
+    settleMonth(customerId, "2027-03", TODAY);
+    saveTerms(customerId, {
+      hourly_rate: 70,
+      included_minutes_per_month: 30,
+      included_from: "2027-01",
+    });
+
+    expect(getMonthBalance(customerId, "2027-02").credit_after_minutes).toBe(0);
+  });
 });

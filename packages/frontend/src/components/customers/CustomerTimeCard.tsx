@@ -371,7 +371,7 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                   </Button>
                 </div>
               </div>
-            ) : monthOver ? (
+            ) : monthOver && overview.open ? (
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-muted-foreground">{t("time_tracking.settle_hint")}</span>
                 <Button size="sm" onClick={settle} disabled={blocked}>
