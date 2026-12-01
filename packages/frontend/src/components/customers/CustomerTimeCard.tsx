@@ -18,13 +18,22 @@ function formatMinutes(minutes: number): string {
   return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")} h`;
 }
 
+function formatMonth(month: string, language: string): string {
+  const [year, m] = month.split("-").map(Number);
+  return new Intl.DateTimeFormat(language, {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(year, m - 1, 1)));
+}
+
 interface Props {
   customerId: string;
   canEdit: boolean;
 }
 
 export function CustomerTimeCard({ customerId, canEdit }: Props) {
-  const { t } = useTranslation();
+  const { t, language } = useTranslation();
   const navigate = useNavigate();
   const currency = useSettingsStore((s) => s.settings.currency || "EUR");
   const currentMonth = todayIso().slice(0, 7);
@@ -54,6 +63,11 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
   }, [customerId, month, currentMonth]);
 
   useEffect(load, [load]);
+
+  useEffect(() => {
+    const date = month === currentMonth ? todayIso() : `${month}-01`;
+    setEntry((e) => ({ ...e, work_date: date }));
+  }, [month, currentMonth]);
 
   async function run(action: () => Promise<unknown>) {
     setBusy(true);
@@ -162,7 +176,9 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
                   ? t("time_tracking.terms_summary", {
                       rate: formatCurrency(overview.terms.hourly_rate, currency),
                       minutes: String(overview.terms.included_minutes_per_month),
-                      from: overview.terms.included_from ?? "-",
+                      from: overview.terms.included_from
+                        ? formatMonth(overview.terms.included_from, language)
+                        : "-",
                     })
                   : t("time_tracking.no_terms")}
               </span>
@@ -204,28 +220,38 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
           )}
 
           {editable && (
-            <div className="grid grid-cols-[8.5rem_5rem_1fr_auto] gap-2 items-end">
+            <div className="grid grid-cols-[8.5rem_5rem_1fr] gap-2 items-end">
               <Input
-                type="date"
-                aria-label={t("time_tracking.date")}
-                value={entry.work_date}
-                onChange={(e) => setEntry({ ...entry, work_date: e.target.value })}
-              />
-              <NumberInput
-                aria-label={t("time_tracking.minutes")}
-                value={entry.minutes}
-                min={0}
-                integer
-                onValueChange={(v) => setEntry({ ...entry, minutes: v })}
-              />
-              <Input
+                className="col-span-3"
                 aria-label={t("time_tracking.description")}
                 placeholder={t("time_tracking.description")}
                 value={entry.description}
                 onChange={(e) => setEntry({ ...entry, description: e.target.value })}
               />
+              <Input
+                type="date"
+                aria-label={t("time_tracking.date")}
+                value={entry.work_date}
+                min={`${month}-01`}
+                max={`${month}-31`}
+                onChange={(e) => setEntry({ ...entry, work_date: e.target.value })}
+              />
+              <Input
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                className="tabular-nums"
+                aria-label={t("time_tracking.minutes")}
+                placeholder={t("time_tracking.minutes")}
+                value={entry.minutes || ""}
+                onChange={(e) =>
+                  setEntry({ ...entry, minutes: Math.max(0, Math.floor(Number(e.target.value))) })
+                }
+              />
               <Button
                 size="sm"
+                className="justify-self-end"
                 onClick={addEntry}
                 disabled={busy || entry.minutes <= 0 || !entry.description.trim()}
               >
