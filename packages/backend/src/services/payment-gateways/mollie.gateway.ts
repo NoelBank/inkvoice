@@ -1,4 +1,5 @@
 import { getDb } from "../../database/connection";
+import { currencyDecimals } from "../../utils/currency";
 import { todayIso } from "../../utils/date";
 import { getEnv } from "../../utils/env";
 import { logUnrecordedGatewayPayment, recordPayment } from "../payment.service";
@@ -27,11 +28,13 @@ export function mollieLocale(locale: string | null | undefined): string | undefi
 }
 
 /**
- * The configured public URL wins over the request's origin, which the caller
- * controls. Mollie cannot call back to a machine on a private network.
+ * Only the configured public URL is trusted; the request's origin is up to
+ * the caller. Mollie cannot call back to a machine on a private network.
  */
-export function webhookUrlFor(successUrl: string): string | undefined {
-  const base = new URL(getEnv().PUBLIC_BASE_URL || successUrl);
+export function webhookUrl(): string | undefined {
+  const configured = getEnv().PUBLIC_BASE_URL;
+  if (!configured) return undefined;
+  const base = new URL(configured);
   if (base.hostname === "localhost" || base.hostname === "127.0.0.1") return undefined;
   return `${base.origin}/api/v1/webhooks/mollie`;
 }
@@ -44,14 +47,15 @@ const RECORDED_METHOD: Record<string, string> = {
 };
 
 export function buildPaymentBody(ctx: CheckoutContext) {
-  const webhookUrl = webhookUrlFor(ctx.successUrl);
+  const callback = webhookUrl();
   const locale = mollieLocale(ctx.locale);
+  const currency = ctx.currency.toUpperCase();
   return {
-    amount: { currency: ctx.currency.toUpperCase(), value: ctx.amount.toFixed(2) },
+    amount: { currency, value: ctx.amount.toFixed(currencyDecimals(currency)) },
     description: invoiceLabel(ctx.locale, ctx.invoiceNumber).slice(0, 255),
     redirectUrl: ctx.successUrl,
     cancelUrl: ctx.cancelUrl,
-    ...(webhookUrl ? { webhookUrl } : {}),
+    ...(callback ? { webhookUrl: callback } : {}),
     ...(locale ? { locale } : {}),
     metadata: { invoice_id: ctx.invoiceId },
   };

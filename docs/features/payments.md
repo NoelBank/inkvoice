@@ -17,7 +17,7 @@ Customers pay on Mollie's hosted page with whatever methods your Mollie account 
 
 3. Turn it on under **Settings → Payments**.
 
-There is nothing to configure for webhooks: every payment tells Mollie to call `https://your-domain.com/api/v1/webhooks/mollie`. Set `PUBLIC_BASE_URL` to your public address so that URL comes from your configuration rather than from the payer's browser. Mollie's webhook carries only the payment id, so Inkvoice fetches the payment back with your key before it marks the invoice paid. Mollie cannot reach `localhost`, so on a local install the invoice is not marked paid automatically.
+There is nothing to configure for webhooks: every payment tells Mollie to call `https://your-domain.com/api/v1/webhooks/mollie`. This needs `PUBLIC_BASE_URL` set to your public address; without it Mollie is not told where to report back, and paid invoices have to be marked paid by hand. Mollie's webhook carries only the payment id, so Inkvoice fetches the payment back with your key before it marks the invoice paid. Mollie cannot reach `localhost`, so on a local install the invoice is not marked paid automatically.
 
 ## Stripe
 

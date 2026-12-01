@@ -6,7 +6,7 @@ import { closeDatabase, getDb, initDatabase } from "../database/connection";
 import { runMigrations } from "../database/migrations";
 import { seed } from "../database/seed";
 import { createInvoice, finaliseForSending, getInvoice } from "../services/invoice.service";
-import { buildPaymentBody, webhookUrlFor } from "../services/payment-gateways/mollie.gateway";
+import { buildPaymentBody } from "../services/payment-gateways/mollie.gateway";
 import { resetEnvCache } from "../utils/env";
 
 const TEST_DB = "./data/test-mollie.db";
@@ -120,11 +120,26 @@ describe("Mollie webhook", () => {
 });
 
 describe("Mollie checkout", () => {
-  test("the webhook goes to the configured public URL, not the caller's origin", () => {
+  test("the webhook URL comes only from PUBLIC_BASE_URL, never from the caller", () => {
+    const ctx = {
+      invoiceId: "inv1",
+      invoiceNumber: "RG-1",
+      shareToken: "tok",
+      amount: 59,
+      currency: "EUR",
+      customerEmail: null,
+      customerName: null,
+      businessName: null,
+      locale: "de-DE",
+      successUrl: "https://attacker.example/public/invoice/tok?payment=done",
+      cancelUrl: "https://attacker.example/public/invoice/tok",
+    };
+    expect(buildPaymentBody(ctx)).not.toHaveProperty("webhookUrl");
+
     process.env.PUBLIC_BASE_URL = "https://invoices.example";
     resetEnvCache();
     try {
-      expect(webhookUrlFor("https://attacker.example/public/invoice/tok?payment=done")).toBe(
+      expect(buildPaymentBody(ctx).webhookUrl).toBe(
         "https://invoices.example/api/v1/webhooks/mollie",
       );
     } finally {
@@ -134,6 +149,8 @@ describe("Mollie checkout", () => {
   });
 
   test("the payment carries the invoice, the amount and a public webhook", () => {
+    process.env.PUBLIC_BASE_URL = "https://inkvoice.example";
+    resetEnvCache();
     const body = buildPaymentBody({
       invoiceId: "inv1",
       invoiceNumber: "RG-2026-0001",
@@ -154,5 +171,7 @@ describe("Mollie checkout", () => {
       locale: "de_DE",
       metadata: { invoice_id: "inv1" },
     });
+    delete process.env.PUBLIC_BASE_URL;
+    resetEnvCache();
   });
 });
