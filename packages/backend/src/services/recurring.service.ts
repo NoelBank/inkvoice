@@ -173,19 +173,26 @@ function advanceDate(dateStr: string, frequency: string, interval: number): stri
   const d = new Date(dateStr);
   switch (frequency) {
     case "daily":
-      d.setDate(d.getDate() + interval);
+      d.setUTCDate(d.getUTCDate() + interval);
       break;
     case "weekly":
-      d.setDate(d.getDate() + 7 * interval);
+      d.setUTCDate(d.getUTCDate() + 7 * interval);
       break;
     case "monthly":
-      d.setMonth(d.getMonth() + interval);
+      d.setUTCMonth(d.getUTCMonth() + interval);
       break;
     case "yearly":
-      d.setFullYear(d.getFullYear() + interval);
+      d.setUTCFullYear(d.getUTCFullYear() + interval);
       break;
   }
   return toIsoDate(d);
+}
+
+// Shifting the last day directly turns Dec 31 into Mar 3 in February, so the
+// shift goes through the following day: Jan 1 → Mar 1 → Feb 28.
+function advancePeriodEnd(dateStr: string, frequency: string, interval: number): string {
+  const dayAfter = advanceDate(dateStr, "daily", 1);
+  return advanceDate(advanceDate(dayAfter, frequency, interval), "daily", -1);
 }
 
 /**
@@ -219,12 +226,22 @@ export async function generateInvoice(recurringId: string): Promise<string | nul
   }
 
   const today = todayIso();
+  const periodsElapsed = recurring.interval_value * recurring.total_generated;
 
   const newInvoice = createInvoice({
     customer_id: recurring.customer_id,
     issue_date: today,
     due_date: template.due_date
       ? advanceDate(today, "daily", dateDiffDays(template.issue_date, template.due_date))
+      : null,
+    service_date: template.service_date
+      ? advanceDate(template.service_date, recurring.frequency, periodsElapsed)
+      : null,
+    service_period_start: template.service_period_start
+      ? advanceDate(template.service_period_start, recurring.frequency, periodsElapsed)
+      : null,
+    service_period_end: template.service_period_end
+      ? advancePeriodEnd(template.service_period_end, recurring.frequency, periodsElapsed)
       : null,
     notes: template.notes,
     payment_terms: template.payment_terms,
