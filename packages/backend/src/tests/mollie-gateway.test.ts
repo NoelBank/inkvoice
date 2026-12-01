@@ -120,6 +120,14 @@ describe("Mollie webhook", () => {
 });
 
 describe("Mollie checkout", () => {
+  const originalBaseUrl = process.env.PUBLIC_BASE_URL;
+  function setBaseUrl(value: string | undefined) {
+    if (value === undefined) delete process.env.PUBLIC_BASE_URL;
+    else process.env.PUBLIC_BASE_URL = value;
+    resetEnvCache();
+  }
+  afterEach(() => setBaseUrl(originalBaseUrl));
+
   test("the webhook URL comes only from PUBLIC_BASE_URL, never from the caller", () => {
     const ctx = {
       invoiceId: "inv1",
@@ -134,23 +142,17 @@ describe("Mollie checkout", () => {
       successUrl: "https://attacker.example/public/invoice/tok?payment=done",
       cancelUrl: "https://attacker.example/public/invoice/tok",
     };
+    setBaseUrl(undefined);
     expect(buildPaymentBody(ctx)).not.toHaveProperty("webhookUrl");
 
-    process.env.PUBLIC_BASE_URL = "https://invoices.example";
-    resetEnvCache();
-    try {
-      expect(buildPaymentBody(ctx).webhookUrl).toBe(
-        "https://invoices.example/api/v1/webhooks/mollie",
-      );
-    } finally {
-      delete process.env.PUBLIC_BASE_URL;
-      resetEnvCache();
-    }
+    setBaseUrl("https://invoices.example");
+    expect(buildPaymentBody(ctx).webhookUrl).toBe(
+      "https://invoices.example/api/v1/webhooks/mollie",
+    );
   });
 
   test("the payment carries the invoice, the amount and a public webhook", () => {
-    process.env.PUBLIC_BASE_URL = "https://inkvoice.example";
-    resetEnvCache();
+    setBaseUrl("https://inkvoice.example");
     const body = buildPaymentBody({
       invoiceId: "inv1",
       invoiceNumber: "RG-2026-0001",
@@ -171,7 +173,5 @@ describe("Mollie checkout", () => {
       locale: "de_DE",
       metadata: { invoice_id: "inv1" },
     });
-    delete process.env.PUBLIC_BASE_URL;
-    resetEnvCache();
   });
 });
