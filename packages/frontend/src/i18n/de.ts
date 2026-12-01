@@ -1654,6 +1654,40 @@ const de: TranslationKeys = {
     save_error: "Schlagwörter konnten nicht gespeichert werden",
   },
 
+  time_tracking: {
+    title: "Zeiten",
+    month: "Monat",
+    terms: "Konditionen",
+    edit_terms: "Konditionen bearbeiten",
+    hourly_rate: "Stundensatz",
+    included_minutes: "Inklusive Minuten pro Monat",
+    included_from: "Inklusive ab",
+    terms_hint:
+      "Nicht genutzte Minuten werden bis zum 31. Dezember angesammelt. Was darüber hinausgeht, wird abgerechnet und pro Monat auf 15 Minuten aufgerundet.",
+    no_terms: "Noch keine Konditionen hinterlegt.",
+    terms_summary: "{{rate}} pro Stunde, {{minutes}} Min. pro Monat inklusive ab {{from}}",
+    date: "Datum",
+    minutes: "Minuten",
+    description: "Was wurde gemacht",
+    add_entry: "Zeit eintragen",
+    no_entries: "In diesem Monat ist keine Zeit erfasst.",
+    worked: "Gearbeitet",
+    credit_before: "Verfügbares Guthaben",
+    credit_used: "Aus Guthaben",
+    billable: "Abzurechnen (gerundet)",
+    credit_after: "Restguthaben",
+    amount: "Betrag",
+    settle: "Monat abschließen",
+    settle_hint:
+      "Legt für die Zeit über dem Guthaben einen Rechnungsentwurf an. Einträge eines abgeschlossenen Monats sind gesperrt.",
+    settled_with_invoice: "Abgeschlossen. Die Rechnung bleibt ein Entwurf, bis du sie versendest.",
+    settled_without_invoice: "Abgeschlossen. Alles war durch das Guthaben gedeckt.",
+    open_invoice: "Rechnung öffnen",
+    reopen: "Monat wieder öffnen",
+    month_not_over: "Ein Monat lässt sich abschließen, sobald er vorbei ist.",
+    saved: "Gespeichert",
+  },
+
   // PEPPOL network transport
 };
 

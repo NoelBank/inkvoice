@@ -1618,6 +1618,40 @@ const en = {
     save_error: "Could not save tags",
   },
 
+  time_tracking: {
+    title: "Time",
+    month: "Month",
+    terms: "Billing terms",
+    edit_terms: "Edit terms",
+    hourly_rate: "Hourly rate",
+    included_minutes: "Included minutes per month",
+    included_from: "Included from",
+    terms_hint:
+      "Unused minutes roll over until December 31. Work beyond them is billed, rounded up to 15 minutes per month.",
+    no_terms: "No billing terms set yet.",
+    terms_summary: "{{rate}} per hour, {{minutes}} min included per month from {{from}}",
+    date: "Date",
+    minutes: "Minutes",
+    description: "What was done",
+    add_entry: "Add time",
+    no_entries: "No time logged this month.",
+    worked: "Worked",
+    credit_before: "Credit available",
+    credit_used: "Covered by credit",
+    billable: "To bill (rounded)",
+    credit_after: "Credit left",
+    amount: "Amount",
+    settle: "Close month",
+    settle_hint:
+      "Creates a draft invoice for the time beyond the credit. Entries of a closed month are locked.",
+    settled_with_invoice: "Closed. The invoice is a draft until you send it.",
+    settled_without_invoice: "Closed. Everything was covered by credit.",
+    open_invoice: "Open invoice",
+    reopen: "Reopen month",
+    month_not_over: "A month can be closed once it is over.",
+    saved: "Saved",
+  },
+
   // PEPPOL network transport
 } as const;
 
