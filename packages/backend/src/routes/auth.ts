@@ -3,7 +3,7 @@ import { type Context, Hono } from "hono";
 import { deleteCookie, setCookie } from "hono/cookie";
 import { z } from "zod";
 import { getDb } from "../database/connection";
-import { authMiddleware } from "../middleware/auth";
+import { authMiddleware, sessionOnly } from "../middleware/auth";
 import { bucketRateLimiter, rateLimiter } from "../middleware/rate-limiter";
 import { logActivity } from "../services/activity.service";
 import {
@@ -262,11 +262,11 @@ auth.post("/reset-password", bucketRateLimiter("reset-password", 10, 3600), asyn
 
 // --- Two-factor management (all require an existing session) ---
 
-auth.get("/2fa", authMiddleware, (c) => {
+auth.get("/2fa", authMiddleware, sessionOnly, (c) => {
   return c.json({ success: true, data: getTwoFactorStatus(c.get("userId")) });
 });
 
-auth.post("/2fa/setup", authMiddleware, (c) => {
+auth.post("/2fa/setup", authMiddleware, sessionOnly, (c) => {
   const issuer = getSetting("company_name")?.trim() || "Inkvoice";
   const enrollment = beginEnrollment(c.get("userId"), issuer);
   if (!enrollment) {
@@ -277,7 +277,7 @@ auth.post("/2fa/setup", authMiddleware, (c) => {
 
 const codeSchema = z.object({ code: z.string().min(6).max(32) });
 
-auth.post("/2fa/enable", authMiddleware, async (c) => {
+auth.post("/2fa/enable", authMiddleware, sessionOnly, async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = codeSchema.safeParse(body);
   if (!parsed.success) {
@@ -303,7 +303,7 @@ auth.post("/2fa/enable", authMiddleware, async (c) => {
 
 const disableSchema = z.object({ password: z.string().min(1) });
 
-auth.post("/2fa/disable", authMiddleware, async (c) => {
+auth.post("/2fa/disable", authMiddleware, sessionOnly, async (c) => {
   const body = await c.req.json().catch(() => ({}));
   const parsed = disableSchema.safeParse(body);
   if (!parsed.success) {

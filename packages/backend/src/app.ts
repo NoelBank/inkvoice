@@ -7,6 +7,7 @@ import { metricsMiddleware, metricsRoute } from "./middleware/metrics";
 import { requestContextMiddleware } from "./middleware/request-context";
 import { securityHeaders } from "./middleware/security";
 import { activity } from "./routes/activity";
+import { apiTokenRoutes } from "./routes/api-tokens";
 import { attachments } from "./routes/attachments";
 import { auth } from "./routes/auth";
 import { customers } from "./routes/customers";
@@ -16,6 +17,7 @@ import { expenses } from "./routes/expenses";
 import { exportRoutes } from "./routes/export";
 import { healthRoute } from "./routes/health";
 import { invoices } from "./routes/invoices";
+import { createMcpRoutes } from "./routes/mcp";
 import { products } from "./routes/products";
 import { publicRoutes } from "./routes/public";
 import { quotes } from "./routes/quotes";
@@ -150,6 +152,8 @@ export function createApp(options?: CreateAppOptions): Hono {
   app.route("/api/v1/export", exportRoutes);
   app.route("/api/v1/tags", tags);
   app.route("/api/v1/time-tracking", timeTrackingRoutes);
+  app.route("/api/v1/api-tokens", apiTokenRoutes);
+  app.route("/mcp", createMcpRoutes(app));
 
   return app;
 }

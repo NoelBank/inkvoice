@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/client";
+import { ApiKeysCard } from "@/components/settings/ApiKeysCard";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { FormField } from "@/components/shared/FormField";
 import { PaymentTermsPicker } from "@/components/shared/PaymentTermsPicker";
@@ -549,6 +550,8 @@ export default function Settings() {
               )}
             </CardContent>
           </Card>
+
+          <ApiKeysCard />
 
           <Card className="mt-4">
             <CardHeader>

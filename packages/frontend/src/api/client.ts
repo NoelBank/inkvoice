@@ -51,6 +51,14 @@ export interface TimeMonthOverview {
   open: boolean;
 }
 
+export interface ApiTokenSummary {
+  id: string;
+  name: string;
+  token_prefix: string;
+  last_used_at: string | null;
+  created_at: string;
+}
+
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     ...(options.headers as Record<string, string>),
@@ -704,6 +712,15 @@ export const api = {
     request<{ success: boolean; data: { html_content: string; css_content: string } }>(
       `/templates/${id}/bundled`,
     ),
+
+  // API keys
+  listApiTokens: () => request<{ success: boolean; data: ApiTokenSummary[] }>("/api-tokens"),
+  createApiToken: (name: string) =>
+    request<{ success: boolean; data: ApiTokenSummary & { token: string } }>("/api-tokens", {
+      method: "POST",
+      body: JSON.stringify({ name }),
+    }),
+  revokeApiToken: (id: string) => request(`/api-tokens/${id}`, { method: "DELETE" }),
 
   // Public
   getPublicConfig: () =>
