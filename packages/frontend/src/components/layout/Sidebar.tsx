@@ -17,7 +17,7 @@ import {
   Users,
 } from "lucide-react";
 import { NavLink, useNavigate } from "react-router-dom";
-import { InkvoiceIcon, InkvoiceLogo } from "@/components/InkvoiceLogo";
+import { BrandMark } from "@/components/BrandMark";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -94,7 +94,7 @@ export function Sidebar({ collapsed }: { collapsed?: boolean }) {
       )}
     >
       <div className="flex items-center px-4 h-14 border-b border-black/[0.10] dark:border-white/[0.08]">
-        {collapsed ? <InkvoiceIcon className="w-8 h-8" /> : <InkvoiceLogo className="h-9" />}
+        <BrandMark iconOnly={collapsed} />
       </div>
       <nav className="flex-1 py-4 px-2 space-y-5 overflow-y-auto">
         {navSections.map((section) => (

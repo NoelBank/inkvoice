@@ -1,13 +1,17 @@
-import { FileText, Printer } from "lucide-react";
+import { Printer } from "lucide-react";
 import { useEffect, useRef } from "react";
 import { Outlet, useLocation, useParams } from "react-router-dom";
+import { BrandMark } from "@/components/BrandMark";
 import { useTranslation } from "@/i18n";
+import { cn } from "@/lib/utils";
+import { useBrand } from "@/stores/brand.store";
 
 export function PublicLayout() {
   const { t } = useTranslation();
   const { shareToken } = useParams();
   const location = useLocation();
   const printIframeRef = useRef<HTMLIFrameElement>(null);
+  const brandName = useBrand().name;
 
   // The layout is shared by the public invoice and quote pages — pick the
   // label (header + document title) and preview endpoint by route.
@@ -16,11 +20,11 @@ export function PublicLayout() {
 
   useEffect(() => {
     const previous = document.title;
-    document.title = `${docLabel} — Inkvoice`;
+    document.title = `${docLabel} · ${brandName}`;
     return () => {
       document.title = previous;
     };
-  }, [docLabel]);
+  }, [docLabel, brandName]);
 
   async function handlePrint() {
     try {
@@ -51,9 +55,9 @@ export function PublicLayout() {
   return (
     <div className="min-h-screen bg-background">
       <header className="flex items-center justify-between px-6 h-14 border-b bg-card print:hidden">
-        <div className="flex items-center gap-2">
-          <FileText className="h-5 w-5" />
-          <span className="font-semibold">{docLabel}</span>
+        <div className="flex min-w-0 items-center gap-3">
+          <BrandMark />
+          <span className="hidden text-sm text-muted-foreground sm:inline">{docLabel}</span>
         </div>
         {shareToken && (
           <button
@@ -66,7 +70,7 @@ export function PublicLayout() {
           </button>
         )}
       </header>
-      <main className="max-w-4xl mx-auto py-8 px-4">
+      <main className={cn("mx-auto px-4 py-8", isQuote ? "max-w-4xl" : "max-w-6xl")}>
         <Outlet />
       </main>
       <iframe

@@ -1,6 +1,6 @@
 {
-  "name": "Inkvoice",
-  "short_name": "Inkvoice",
+  "name": "Invoice",
+  "short_name": "Invoice",
   "description": "Lightweight self-hosted invoicing dashboard.",
   "start_url": "/",
   "scope": "/",

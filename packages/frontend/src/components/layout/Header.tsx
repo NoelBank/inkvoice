@@ -18,6 +18,7 @@ import {
   type RecentEntity,
   subscribeRecentlyViewed,
 } from "@/lib/recently-viewed";
+import { useBrand } from "@/stores/brand.store";
 
 interface HeaderProps {
   onToggleSidebar: () => void;
@@ -55,6 +56,7 @@ export function Header({ onToggleSidebar }: HeaderProps) {
   const location = useLocation();
   const navigate = useNavigate();
   const { t } = useTranslation();
+  const brandName = useBrand().name;
   const openPalette = useCommandPalette((s) => s.setOpen);
   const [recent, setRecent] = useState<RecentEntity[]>(() => getRecentlyViewed());
 
@@ -83,7 +85,7 @@ export function Header({ onToggleSidebar }: HeaderProps) {
             <Menu className="h-4 w-4" />
           </Button>
           <div className="font-mono text-[11px] uppercase tracking-[0.10em] text-muted-foreground/80 truncate">
-            Inkvoice <span className="opacity-60 mx-1">/</span> {crumb}
+            {brandName} <span className="opacity-60 mx-1">/</span> {crumb}
           </div>
 
           <div className="ml-auto flex items-center gap-2">

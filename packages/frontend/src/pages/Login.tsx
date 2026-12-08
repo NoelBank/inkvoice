@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Navigate, useNavigate } from "react-router-dom";
-import { InkvoiceLogo } from "@/components/InkvoiceLogo";
+import { BrandMark } from "@/components/BrandMark";
 import { FormField } from "@/components/shared/FormField";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -88,7 +88,7 @@ export default function Login() {
         <Card className="w-full max-w-sm">
           <CardHeader className="text-center">
             <div className="flex justify-center mb-4">
-              <InkvoiceLogo className="h-16" />
+              <BrandMark size="lg" />
             </div>
             <CardTitle className="text-xl">{t("auth.two_factor_title")}</CardTitle>
             <CardDescription>{t("auth.two_factor_prompt")}</CardDescription>
@@ -132,7 +132,7 @@ export default function Login() {
       <Card className="w-full max-w-sm">
         <CardHeader className="text-center">
           <div className="flex justify-center mb-4">
-            <InkvoiceLogo className="h-16" />
+            <BrandMark size="lg" />
           </div>
           <CardTitle className="text-xl">{t("auth.welcome_back")}</CardTitle>
           <CardDescription>{t("auth.sign_in_to")}</CardDescription>

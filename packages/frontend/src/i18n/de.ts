@@ -121,7 +121,7 @@ const de: TranslationKeys = {
   // Anmeldung
   auth: {
     welcome_back: "Willkommen zurück",
-    sign_in_to: "Bei Inkvoice anmelden",
+    sign_in_to: "Melde dich an, um fortzufahren",
     username: "Benutzername",
     password: "Passwort",
     sign_in: "Anmelden",
@@ -1053,7 +1053,7 @@ const de: TranslationKeys = {
     sample_data_unavailable:
       "Die Datenbank enthält bereits Rechnungen; Beispieldaten können nicht geladen werden.",
     // Einrichtungsassistent
-    onboarding_title: "Richten wir Inkvoice ein",
+    onboarding_title: "Richten wir alles ein",
     onboarding_subtitle:
       "Ein kurzer Durchlauf — Sie können alles später in den Einstellungen ändern.",
     onboarding_step: "Schritt {{step}} von {{total}}",

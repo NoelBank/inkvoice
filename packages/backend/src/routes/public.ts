@@ -22,7 +22,13 @@ const publicRoutes = new Hono();
 // Everything here answers before auth, so it is permanently public — keep the
 // payload minimal.
 publicRoutes.get("/config", (c) => {
-  return c.json({ success: true, data: {} });
+  return c.json({
+    success: true,
+    data: {
+      brand_name: getSetting("company_name") || "",
+      brand_logo: getSetting("company_logo") || "",
+    },
+  });
 });
 
 // Extension point: a deployment can report whether an online "Pay now"
