@@ -11,6 +11,7 @@ import {
 import * as quoteService from "../services/quote.service";
 import { getAllSettings, getSetting } from "../services/settings.service";
 import { isStripeConfigured } from "../services/stripe.service";
+import { getPublicReport } from "../services/time-report.service";
 import { outstandingBalance } from "../utils/currency";
 import { isLikelyBot } from "../utils/user-agent";
 import { buildXmlInvoiceData } from "../xml/build-data";
@@ -29,6 +30,12 @@ publicRoutes.get("/config", (c) => {
       brand_logo: getSetting("company_logo") || "",
     },
   });
+});
+
+publicRoutes.get("/time-reports/:token", (c) => {
+  const report = getPublicReport(c.req.param("token"));
+  if (!report) return c.json({ success: false, error: "Not found" }, 404);
+  return c.json({ success: true, data: report });
 });
 
 // Extension point: a deployment can report whether an online "Pay now"

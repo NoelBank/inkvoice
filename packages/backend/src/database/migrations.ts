@@ -1258,6 +1258,25 @@ const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 38,
+    name: "time_reports",
+    up: (db) => {
+      // One shareable link per customer and month. The page reads the entries
+      // live, so a link sent mid-month shows later entries too.
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS time_reports (
+          token TEXT PRIMARY KEY,
+          customer_id TEXT NOT NULL REFERENCES customers(id) ON DELETE CASCADE,
+          month TEXT NOT NULL,
+          sent_at TEXT,
+          sent_to TEXT,
+          created_at TEXT DEFAULT (datetime('now')),
+          UNIQUE (customer_id, month)
+        );
+      `);
+    },
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

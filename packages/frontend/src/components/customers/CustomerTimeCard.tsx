@@ -1,4 +1,4 @@
-import { Plus, Trash2 } from "lucide-react";
+import { Link2, Plus, Send, Trash2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
@@ -103,10 +103,34 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
       setEntry((e) => ({ ...e, minutes: 0, description: "" }));
     });
 
+  const sendReport = (reportMonth: string) =>
+    run(async () => {
+      const r = await api.sendTimeReport(customerId, reportMonth);
+      toast.success(t("time_tracking.report_sent", { to: r.data.sent_to ?? "" }));
+    });
+
+  const copyReportLink = () =>
+    run(async () => {
+      const r = await api.createTimeReportLink(customerId, month);
+      await navigator.clipboard.writeText(r.data.url);
+      toast.success(t("time_tracking.report_link_copied"));
+    });
+
   const settle = () =>
     run(async () => {
-      const r = await api.settleTimeMonth(customerId, month);
-      if (r.data.invoice_id) navigate(`/invoices/${r.data.invoice_id}`);
+      const settledMonth = month;
+      const r = await api.settleTimeMonth(customerId, settledMonth);
+      if (r.data.invoice_id) {
+        navigate(`/invoices/${r.data.invoice_id}`);
+        return;
+      }
+      toast(t("time_tracking.report_send_after_settle"), {
+        duration: 15000,
+        action: {
+          label: t("time_tracking.report_send"),
+          onClick: () => sendReport(settledMonth),
+        },
+      });
     });
 
   if (!overview) return null;
@@ -343,6 +367,34 @@ export function CustomerTimeCard({ customerId, canEdit }: Props) {
             </div>
           ))}
         </section>
+
+        {canEdit && overview.terms && (
+          <section className="space-y-2 text-sm">
+            {overview.report?.sent_at && (
+              <p className="text-muted-foreground">
+                {t("time_tracking.report_sent_at", {
+                  date: formatDate(overview.report.sent_at.slice(0, 10)),
+                  to: overview.report.sent_to ?? "",
+                })}
+              </p>
+            )}
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="outline" disabled={blocked} onClick={copyReportLink}>
+                <Link2 className="h-4 w-4" />
+                {t("time_tracking.report_copy_link")}
+              </Button>
+              <Button
+                size="sm"
+                variant="outline"
+                disabled={blocked}
+                onClick={() => sendReport(month)}
+              >
+                <Send className="h-4 w-4" />
+                {t("time_tracking.report_send")}
+              </Button>
+            </div>
+          </section>
+        )}
 
         {canEdit && (
           <section className="space-y-2 text-sm">

@@ -201,6 +201,24 @@ const TOOLS: Tool[] = [
     }),
   },
   {
+    name: "time_report_link",
+    description:
+      "Get the shareable link to a customer's monthly time report (entries, credit used, remaining credit). Nothing is sent; share the link or send it from the app.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        customer_id: str("Customer id"),
+        month: { type: "string", pattern: "^\\d{4}-\\d{2}$", description: "YYYY-MM" },
+      },
+      required: ["customer_id", "month"],
+    },
+    readOnly: false,
+    request: (a) => ({
+      method: "POST",
+      path: `/api/v1/time-tracking/${id(a.customer_id)}/months/${id(a.month)}/report`,
+    }),
+  },
+  {
     name: "dashboard_stats",
     description: "Revenue, outstanding and overdue totals.",
     inputSchema: { type: "object", properties: {} },
@@ -298,10 +316,12 @@ async function handle(app: Hono, c: Context, msg: RpcRequest) {
       if (!tool) return rpcError(msg.id, -32602, `Unknown tool: ${String(msg.params?.name)}`);
       const args = (msg.params?.arguments ?? {}) as Record<string, unknown>;
       const { method, path, body } = tool.request(args);
-      const res = await app.request(path, {
+      // Keep the public host and scheme so links built by the REST API point at this instance.
+      const res = await app.request(new URL(path, c.req.url).toString(), {
         method,
         headers: {
           Authorization: c.req.header("Authorization") ?? "",
+          "x-forwarded-proto": c.req.header("x-forwarded-proto") ?? "",
           ...(body !== undefined ? { "Content-Type": "application/json" } : {}),
         },
         body: body !== undefined ? JSON.stringify(body) : undefined,

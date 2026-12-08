@@ -1,6 +1,14 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import { z } from "zod";
 import { requirePermission } from "../middleware/auth";
+import {
+  getOrCreateReportLink,
+  getReportLink,
+  publicOrigin,
+  reportUrl,
+  sendReport,
+  type TimeReportLink,
+} from "../services/time-report.service";
 import * as timeTracking from "../services/time-tracking.service";
 
 const timeTrackingRoutes = new Hono();
@@ -35,6 +43,22 @@ const entrySchema = z.object({
   description: z.string().trim().min(1).max(200),
 });
 
+const sendReportSchema = z.object({
+  to: z.string().email().optional(),
+  message: z.string().max(2000).optional(),
+});
+
+// Behind the reverse proxy the request URL is plain http, so honour the forwarded scheme.
+function originOf(c: Context): string {
+  const url = new URL(c.req.url);
+  const proto = c.req.header("x-forwarded-proto") || url.protocol.replace(":", "");
+  return publicOrigin(c.req.header("origin"), `${proto}://${url.host}`);
+}
+
+function withUrl(c: Context, link: TimeReportLink | null) {
+  return link ? { ...link, url: reportUrl(originOf(c), link.token) } : null;
+}
+
 function fail(error: string) {
   return { success: false as const, error };
 }
@@ -50,8 +74,10 @@ timeTrackingRoutes.get("/customers", requirePermission("invoices", "read"), (c) 
 timeTrackingRoutes.get("/:customerId/months/:month", requirePermission("invoices", "read"), (c) => {
   const parsedMonth = month.safeParse(c.req.param("month"));
   if (!parsedMonth.success) return c.json(fail("Expected YYYY-MM"), 400);
-  const data = timeTracking.getMonthOverview(c.req.param("customerId"), parsedMonth.data);
-  return c.json({ success: true, data });
+  const customerId = c.req.param("customerId");
+  const data = timeTracking.getMonthOverview(customerId, parsedMonth.data);
+  const report = withUrl(c, getReportLink(customerId, parsedMonth.data));
+  return c.json({ success: true, data: { ...data, report } });
 });
 
 timeTrackingRoutes.put(
@@ -127,6 +153,34 @@ timeTrackingRoutes.post(
     const result = timeTracking.reopenMonth(c.req.param("customerId"), parsedMonth.data);
     if (!result.success) return c.json(fail(result.error), 409);
     return c.json({ success: true });
+  },
+);
+
+timeTrackingRoutes.post(
+  "/:customerId/months/:month/report",
+  requirePermission("invoices", "publish"),
+  (c) => {
+    const parsedMonth = month.safeParse(c.req.param("month"));
+    if (!parsedMonth.success) return c.json(fail("Expected YYYY-MM"), 400);
+    const result = getOrCreateReportLink(c.req.param("customerId"), parsedMonth.data);
+    if (!result.success) return c.json(fail(result.error), result.status);
+    return c.json({ success: true, data: withUrl(c, result.data) });
+  },
+);
+
+timeTrackingRoutes.post(
+  "/:customerId/months/:month/report/send",
+  requirePermission("invoices", "publish"),
+  async (c) => {
+    const parsedMonth = month.safeParse(c.req.param("month"));
+    if (!parsedMonth.success) return c.json(fail("Expected YYYY-MM"), 400);
+    const body = sendReportSchema.parse(await c.req.json().catch(() => ({})));
+    const result = await sendReport(c.req.param("customerId"), parsedMonth.data, {
+      origin: originOf(c),
+      ...body,
+    });
+    if (!result.success) return c.json(fail(result.error), result.status);
+    return c.json({ success: true, data: withUrl(c, result.data) });
   },
 );
 
