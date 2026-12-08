@@ -25,7 +25,7 @@ export function ApiKeysCard() {
     } catch (err) {
       toast.error(formatApiError(err, t));
     }
-  }, []);
+  }, [t]);
 
   useEffect(() => {
     void load();
