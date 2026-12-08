@@ -264,3 +264,85 @@ ${footer ? `\n---\n${footer}` : ""}`.trim();
 
   return { subject, html, text };
 }
+
+interface TimeReportEmailContext {
+  company_name: string;
+  customer_name: string;
+  month: string;
+  url: string;
+  balance: {
+    worked_minutes: number;
+    credit_used_minutes: number;
+    billed_minutes: number;
+    credit_after_minutes: number;
+  };
+  custom_message?: string;
+}
+
+function escapeMailHtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+function hoursLabel(minutes: number): string {
+  return `${Math.floor(minutes / 60)}:${String(minutes % 60).padStart(2, "0")} h`;
+}
+
+/** Monthly time report for a retainer customer, in German like the invoices it accompanies. */
+export function timeReportEmail(ctx: TimeReportEmailContext): {
+  subject: string;
+  html: string;
+  text: string;
+} {
+  const fromName = getSetting("email_from_name") || ctx.company_name || "Invoice";
+  const footer = getSetting("email_footer_text") || "";
+  const [y, m] = ctx.month.split("-").map(Number);
+  const monthName = new Intl.DateTimeFormat("de-DE", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(y, m - 1, 1)));
+  const subject = `Leistungsnachweis ${monthName} von ${fromName}`;
+  const rows: Array<[string, string]> = [
+    ["Gearbeitet", hoursLabel(ctx.balance.worked_minutes)],
+    ["Aus dem Zeitguthaben", hoursLabel(ctx.balance.credit_used_minutes)],
+    ...(ctx.balance.billed_minutes > 0
+      ? [
+          ["Darüber hinaus, wird berechnet", hoursLabel(ctx.balance.billed_minutes)] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+    ["Restliches Zeitguthaben", hoursLabel(ctx.balance.credit_after_minutes)],
+  ];
+  const message = ctx.custom_message?.trim() ?? "";
+
+  const html = `
+<div style="font-family:sans-serif;max-width:600px;margin:0 auto;padding:20px;color:#1a1a1a;">
+  <h2>Leistungsnachweis ${escapeMailHtml(monthName)}</h2>
+  <p>Hallo ${escapeMailHtml(ctx.customer_name)},</p>
+  ${message ? `<p style="white-space:pre-wrap;">${escapeMailHtml(message)}</p>` : `<p>hier ist die Übersicht der Arbeiten im ${escapeMailHtml(monthName)}.</p>`}
+  <table style="width:100%;border-collapse:collapse;margin:20px 0;">
+    ${rows.map(([label, value]) => `<tr><td style="padding:6px 0;color:#666;">${label}</td><td style="padding:6px 0;text-align:right;font-weight:600;">${value}</td></tr>`).join("")}
+  </table>
+  <p><a href="${escapeMailHtml(ctx.url)}" style="display:inline-block;padding:10px 20px;background:#1d2026;color:#fff;text-decoration:none;border-radius:6px;">Alle Einträge ansehen</a></p>
+  ${footer ? `<hr style="margin:20px 0;border:none;border-top:1px solid #eee;"><p style="color:#999;font-size:12px;">${escapeMailHtml(footer)}</p>` : ""}
+</div>`.trim();
+
+  const text = `Leistungsnachweis ${monthName}
+
+Hallo ${ctx.customer_name},
+
+${message || `hier ist die Übersicht der Arbeiten im ${monthName}.`}
+
+${rows.map(([label, value]) => `${label}: ${value}`).join("\n")}
+
+Alle Einträge: ${ctx.url}
+${footer ? `\n---\n${footer}` : ""}`.trim();
+
+  return { subject, html, text };
+}

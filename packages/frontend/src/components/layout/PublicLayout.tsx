@@ -16,7 +16,12 @@ export function PublicLayout() {
   // The layout is shared by the public invoice and quote pages — pick the
   // label (header + document title) and preview endpoint by route.
   const isQuote = location.pathname.startsWith("/public/quote/");
-  const docLabel = isQuote ? t("public.quote") : t("public.invoice");
+  const isTimeReport = location.pathname.startsWith("/public/time/");
+  const docLabel = isTimeReport
+    ? t("public.time_report")
+    : isQuote
+      ? t("public.quote")
+      : t("public.invoice");
 
   useEffect(() => {
     const previous = document.title;
@@ -27,6 +32,10 @@ export function PublicLayout() {
   }, [docLabel, brandName]);
 
   async function handlePrint() {
+    if (isTimeReport) {
+      window.print();
+      return;
+    }
     try {
       const res = await fetch(
         `/api/v1/public/${isQuote ? "quotes" : "invoices"}/${shareToken}/preview`,
@@ -70,7 +79,9 @@ export function PublicLayout() {
           </button>
         )}
       </header>
-      <main className={cn("mx-auto px-4 py-8", isQuote ? "max-w-4xl" : "max-w-6xl")}>
+      <main
+        className={cn("mx-auto px-4 py-8", isQuote || isTimeReport ? "max-w-4xl" : "max-w-6xl")}
+      >
         <Outlet />
       </main>
       <iframe

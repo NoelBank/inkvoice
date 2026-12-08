@@ -1297,6 +1297,20 @@ const en = {
   // Public layout
   public: {
     invoice: "Invoice",
+    time_report: "Time report",
+    time_report_heading: "Time report {{month}}",
+    time_report_for: "For {{customer}}",
+    time_report_not_found: "This report link is invalid or has been removed.",
+    time_report_no_entries: "No work was logged this month.",
+    time_report_date: "Date",
+    time_report_duration: "Duration",
+    time_report_task: "Task",
+    time_report_total: "Total",
+    time_report_included: "Included per month",
+    time_report_credit_before: "Credit at the start of the month",
+    time_report_credit_used: "Covered by credit",
+    time_report_billed: "Billed beyond the credit",
+    time_report_credit_after: "Remaining credit",
     quote: "Quote",
     print_save_pdf: "Print / Save PDF",
     invoice_not_found: "This invoice link is invalid or has been removed.",
@@ -1642,6 +1656,12 @@ const en = {
 
   time_tracking: {
     title: "Time",
+    report_copy_link: "Copy report link",
+    report_link_copied: "Report link copied",
+    report_send: "Send report",
+    report_sent: "Report sent to {{to}}",
+    report_sent_at: "Report sent on {{date}} to {{to}}",
+    report_send_after_settle: "Month settled. Send the time report to the customer now?",
     month: "Month",
     terms: "Billing terms",
     edit_terms: "Edit terms",

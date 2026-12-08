@@ -30,6 +30,7 @@ const QuoteForm = lazy(() => import("@/pages/QuoteForm"));
 const QuoteRoute = lazy(() => import("@/pages/QuoteRoute"));
 const PublicInvoice = lazy(() => import("@/pages/PublicInvoice"));
 const PublicQuote = lazy(() => import("@/pages/PublicQuote"));
+const PublicTimeReport = lazy(() => import("@/pages/PublicTimeReport"));
 const RecurringInvoiceForm = lazy(() => import("@/pages/RecurringInvoiceForm"));
 const RecurringInvoices = lazy(() => import("@/pages/RecurringInvoices"));
 const Reports = lazy(() => import("@/pages/Reports"));
@@ -182,6 +183,10 @@ function App() {
 
             <Route path="/public/invoice/:shareToken" element={<PublicLayout />}>
               <Route index element={<PublicInvoice />} />
+            </Route>
+
+            <Route path="/public/time/:shareToken" element={<PublicLayout />}>
+              <Route index element={<PublicTimeReport />} />
             </Route>
 
             <Route

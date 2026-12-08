@@ -1330,6 +1330,20 @@ const de: TranslationKeys = {
   },
   // Öffentliches Layout
   public: {
+    time_report: "Leistungsnachweis",
+    time_report_heading: "Leistungsnachweis {{month}}",
+    time_report_for: "Für {{customer}}",
+    time_report_not_found: "Dieser Link ist ungültig oder wurde entfernt.",
+    time_report_no_entries: "In diesem Monat wurde keine Arbeit gebucht.",
+    time_report_date: "Datum",
+    time_report_duration: "Dauer",
+    time_report_task: "Aufgabe",
+    time_report_total: "Summe",
+    time_report_included: "Inklusive pro Monat",
+    time_report_credit_before: "Guthaben zu Monatsbeginn",
+    time_report_credit_used: "Aus dem Guthaben",
+    time_report_billed: "Darüber hinaus, wird berechnet",
+    time_report_credit_after: "Restliches Guthaben",
     invoice: "Rechnung",
     quote: "Angebot",
     print_save_pdf: "Drucken / Als PDF speichern",
@@ -1678,6 +1692,12 @@ const de: TranslationKeys = {
   },
 
   time_tracking: {
+    report_copy_link: "Link zum Bericht kopieren",
+    report_link_copied: "Link kopiert",
+    report_send: "Bericht senden",
+    report_sent: "Bericht an {{to}} gesendet",
+    report_sent_at: "Bericht am {{date}} an {{to}} gesendet",
+    report_send_after_settle: "Monat abgeschlossen. Leistungsnachweis jetzt an den Kunden senden?",
     title: "Zeiten",
     month: "Monat",
     terms: "Konditionen",

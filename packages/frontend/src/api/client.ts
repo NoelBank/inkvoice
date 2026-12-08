@@ -49,6 +49,14 @@ export interface TimeMonthOverview {
   };
   settlement: { invoice_id: string | null } | null;
   open: boolean;
+  report: TimeReportLink | null;
+}
+
+export interface TimeReportLink {
+  token: string;
+  url: string;
+  sent_at: string | null;
+  sent_to: string | null;
 }
 
 export interface ApiTokenSummary {
@@ -547,6 +555,20 @@ export const api = {
     request<{ success: boolean }>(`/time-tracking/${customerId}/releases/${releaseId}`, {
       method: "DELETE",
     }),
+  createTimeReportLink: (customerId: string, month: string) =>
+    request<{ success: boolean; data: TimeReportLink }>(
+      `/time-tracking/${customerId}/months/${month}/report`,
+      { method: "POST" },
+    ),
+  sendTimeReport: (
+    customerId: string,
+    month: string,
+    data: { to?: string; message?: string } = {},
+  ) =>
+    request<{ success: boolean; data: TimeReportLink }>(
+      `/time-tracking/${customerId}/months/${month}/report/send`,
+      { method: "POST", body: JSON.stringify(data) },
+    ),
   settleTimeMonth: (customerId: string, month: string) =>
     request<{ success: boolean; data: { invoice_id: string | null } }>(
       `/time-tracking/${customerId}/months/${month}/settle`,
