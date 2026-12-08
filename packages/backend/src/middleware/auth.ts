@@ -1,6 +1,7 @@
 import type { Context, MiddlewareHandler, Next } from "hono";
 import { getCookie } from "hono/cookie";
 import { getDb } from "../database/connection";
+import { isApiToken, resolveApiToken } from "../services/api-token.service";
 import type { Action, Resource } from "../types/user";
 import { CURRENT_JWT_VERSION, type JWTPayload, verifyToken } from "../utils/jwt";
 import { roleAllows } from "../utils/permissions";
@@ -11,6 +12,8 @@ declare module "hono" {
     userId: string;
     /** Set by a multi-tenant overlay's middleware. Undefined standalone. */
     tenant?: { id: string; slug: string; status: string; plan: string };
+    /** Set when the request authenticated with a personal API key. */
+    apiTokenId?: string;
   }
 }
 
@@ -28,6 +31,23 @@ export async function authMiddleware(c: Context, next: Next) {
 
   if (!token) {
     return c.json({ success: false, error: "Unauthorized" }, 401);
+  }
+
+  if (isApiToken(token)) {
+    // Keys are stored per database, so a tenant-scoped deployment never honours them.
+    const owner = c.get("tenant") ? null : resolveApiToken(token);
+    if (!owner) return c.json({ success: false, error: "Invalid API key" }, 401);
+    c.set("user", {
+      sub: owner.user_id,
+      username: owner.username,
+      is_admin: owner.is_admin,
+      v: CURRENT_JWT_VERSION,
+      exp: 0,
+    });
+    c.set("userId", owner.user_id);
+    c.set("apiTokenId", owner.token_id);
+    await next();
+    return;
   }
 
   let payload: JWTPayload;
@@ -66,6 +86,14 @@ export async function authMiddleware(c: Context, next: Next) {
   c.set("userId", payload.sub);
   await next();
 }
+
+/** Rejects personal API keys, so a leaked key cannot change how the account is secured. */
+export const sessionOnly: MiddlewareHandler = async (c, next) => {
+  if (c.get("apiTokenId")) {
+    return c.json({ success: false, error: "Sign in to do this" }, 403);
+  }
+  await next();
+};
 
 /** Whether `user` may perform `action` on `resource`. For checks that depend
  *  on the request body; a route otherwise uses requirePermission. */

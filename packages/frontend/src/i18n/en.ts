@@ -966,6 +966,21 @@ const en = {
     email_template_variables:
       "Variables: {{customer_name}}, {{company_name}}, {{invoice_number}}, {{total}}, {{currency}}, {{due_date}}, {{public_url}}, {{custom_message}}",
     data_backup: "Data & Backup",
+    api_keys_title: "API keys",
+    api_keys_description:
+      "Keys give scripts and AI assistants full access to your account through the REST API and the MCP endpoint. Treat them like a password.",
+    api_keys_name_placeholder: "Name, e.g. Claude",
+    api_keys_create: "Create key",
+    api_keys_created_once: "Copy this key now. It will not be shown again.",
+    api_keys_copy: "Copy",
+    api_keys_copied: "Copied",
+    api_keys_empty: "No keys yet.",
+    api_keys_last_used: "Last used {{date}}",
+    api_keys_never_used: "Never used",
+    api_keys_revoke: "Revoke",
+    api_keys_revoke_confirm: 'Revoke the key "{{name}}"? Anything using it stops working.',
+    api_keys_revoked: "Key revoked",
+    api_keys_mcp_hint: "MCP endpoint: {{url}} (header Authorization: Bearer <key>)",
     einvoice_section: "E-Rechnung (e-invoice)",
     einvoice_enabled_label: "E-invoice module",
     einvoice_enabled_hint:

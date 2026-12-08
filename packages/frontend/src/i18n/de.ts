@@ -991,6 +991,22 @@ const de: TranslationKeys = {
     email_template_variables:
       "Variablen: {{customer_name}}, {{company_name}}, {{invoice_number}}, {{total}}, {{currency}}, {{due_date}}, {{public_url}}, {{custom_message}}",
     data_backup: "Daten & Sicherung",
+    api_keys_title: "API-Schlüssel",
+    api_keys_description:
+      "Schlüssel geben Skripten und KI-Assistenten vollen Zugriff auf dein Konto, über die REST-API und den MCP-Endpunkt. Behandle sie wie ein Passwort.",
+    api_keys_name_placeholder: "Name, z. B. Claude",
+    api_keys_create: "Schlüssel erstellen",
+    api_keys_created_once: "Kopiere den Schlüssel jetzt. Er wird nicht noch einmal angezeigt.",
+    api_keys_copy: "Kopieren",
+    api_keys_copied: "Kopiert",
+    api_keys_empty: "Noch keine Schlüssel.",
+    api_keys_last_used: "Zuletzt benutzt {{date}}",
+    api_keys_never_used: "Noch nie benutzt",
+    api_keys_revoke: "Widerrufen",
+    api_keys_revoke_confirm:
+      "Schlüssel „{{name}}“ widerrufen? Alles, was ihn nutzt, funktioniert dann nicht mehr.",
+    api_keys_revoked: "Schlüssel widerrufen",
+    api_keys_mcp_hint: "MCP-Endpunkt: {{url}} (Header Authorization: Bearer <Schlüssel>)",
     einvoice_section: "E-Rechnung",
     einvoice_enabled_label: "E-Rechnungsmodul",
     einvoice_enabled_hint:
