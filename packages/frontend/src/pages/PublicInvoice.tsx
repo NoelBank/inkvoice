@@ -131,6 +131,9 @@ export default function PublicInvoice() {
     }
   };
 
+  const showPayment =
+    !paymentDone && paymentMethods.length > 0 && balanceDue > 0 && invoiceData?.status !== "paid";
+
   return (
     <div>
       {paymentDone && (
@@ -143,19 +146,14 @@ export default function PublicInvoice() {
           )}
         </p>
       )}
-      <iframe
-        sandbox="allow-same-origin"
-        srcDoc={html}
-        className="w-full border-0"
-        style={{ minHeight: "900px" }}
-        title={t("public.invoice")}
-      />
-      {!paymentDone &&
-        paymentMethods.length > 0 &&
-        balanceDue > 0 &&
-        invoiceData?.status !== "paid" && (
-          <div className="py-8 print:hidden">
-            <div className="mx-auto max-w-sm rounded-xl border bg-card p-6 shadow-sm">
+      <div
+        className={cn(
+          showPayment && "lg:grid lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6",
+        )}
+      >
+        {showPayment && (
+          <aside className="mb-6 print:hidden lg:sticky lg:top-6 lg:col-start-2 lg:row-start-1 lg:mb-0">
+            <div className="rounded-xl border bg-card p-5 shadow-sm">
               <div className="flex items-baseline justify-between gap-4">
                 <span className="text-sm text-muted-foreground">{t("public.amount_due")}</span>
                 <span className="text-2xl font-semibold tabular-nums">
@@ -178,7 +176,7 @@ export default function PublicInvoice() {
                   </span>
                 </label>
               )}
-              <div className="mt-5 grid gap-2">
+              <div className="mt-5 grid gap-2 sm:grid-cols-2 lg:grid-cols-1">
                 {paymentMethods.map((m, i) => {
                   const Icon = m.id === "paypal" ? Wallet : CreditCard;
                   return (
@@ -212,8 +210,16 @@ export default function PublicInvoice() {
                 {t("public.secure_payment")}
               </p>
             </div>
-          </div>
+          </aside>
         )}
+        <iframe
+          sandbox="allow-same-origin"
+          srcDoc={html}
+          className="w-full border-0 lg:col-start-1 lg:row-start-1"
+          style={{ minHeight: "900px" }}
+          title={t("public.invoice")}
+        />
+      </div>
     </div>
   );
 }

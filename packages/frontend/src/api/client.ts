@@ -709,7 +709,7 @@ export const api = {
   getPublicConfig: () =>
     request<{
       success: boolean;
-      data: {};
+      data: { brand_name: string; brand_logo: string };
     }>("/public/config"),
   getPublicInvoice: (shareToken: string) =>
     request<{ success: boolean; data: any }>(`/public/invoices/${shareToken}`),

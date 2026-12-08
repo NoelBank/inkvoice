@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect } from "react";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { setOnUpgradeRequired } from "@/api/client";
+import { BrandHead } from "@/components/BrandMark";
 import { MainLayout } from "@/components/layout/MainLayout";
 import { PublicLayout } from "@/components/layout/PublicLayout";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
@@ -149,6 +150,7 @@ function App() {
 
   return (
     <BrowserRouter>
+      <BrandHead />
       <ErrorBoundary>
         <Suspense
           fallback={

@@ -23,7 +23,7 @@ export function invoiceDeliveryEmail(ctx: InvoiceEmailContext): {
   html: string;
   text: string;
 } {
-  const fromName = getSetting("email_from_name") || ctx.company_name || "Inkvoice";
+  const fromName = getSetting("email_from_name") || ctx.company_name || "Invoice";
   const footer = getSetting("email_footer_text") || "";
 
   const customSubject = (getSetting("invoice_email_subject") || "").trim();
@@ -111,7 +111,7 @@ export function statementDeliveryEmail(ctx: StatementEmailContext): {
   html: string;
   text: string;
 } {
-  const fromName = getSetting("email_from_name") || ctx.company_name || "Inkvoice";
+  const fromName = getSetting("email_from_name") || ctx.company_name || "Invoice";
   const footer = getSetting("email_footer_text") || "";
   const L = ctx.labels;
   const subject = `${L.statement} — ${fromName} (${ctx.period_from} – ${ctx.period_to})`;
@@ -176,7 +176,7 @@ export function passwordResetEmail(ctx: PasswordResetEmailContext): {
   html: string;
   text: string;
 } {
-  const fromName = getSetting("email_from_name") || "Inkvoice";
+  const fromName = getSetting("email_from_name") || "Invoice";
   const subject = `Reset your ${fromName} password`;
 
   const html = `
@@ -241,7 +241,7 @@ export function portalWelcomeEmail(ctx: PortalWelcomeContext): {
   html: string;
   text: string;
 } {
-  const fromName = getSetting("email_from_name") || ctx.company_name || "Inkvoice";
+  const fromName = getSetting("email_from_name") || ctx.company_name || "Invoice";
   const footer = getSetting("email_footer_text") || "";
   const subject = `Your invoice portal at ${fromName}`;
 

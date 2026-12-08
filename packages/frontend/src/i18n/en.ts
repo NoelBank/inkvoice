@@ -114,7 +114,7 @@ const en = {
   // Login
   auth: {
     welcome_back: "Welcome back",
-    sign_in_to: "Sign in to Inkvoice",
+    sign_in_to: "Sign in to continue",
     username: "Username",
     password: "Password",
     sign_in: "Sign In",
@@ -1027,7 +1027,7 @@ const en = {
     wipe_error: "Wipe failed",
     sample_data_unavailable: "Database already has invoices; cannot load sample data.",
     // Onboarding wizard
-    onboarding_title: "Let's get Inkvoice set up",
+    onboarding_title: "Let's get you set up",
     onboarding_subtitle: "A quick walkthrough — you can change anything later in Settings.",
     onboarding_step: "Step {{step}} of {{total}}",
     onboarding_skip: "Skip setup",
