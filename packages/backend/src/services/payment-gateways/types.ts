@@ -88,7 +88,9 @@ export type OffSessionStatus =
   /** Transient. Worth retrying on a schedule. */
   | "soft_failed"
   /** Permanent for this card. Retrying only burns retries. */
-  | "hard_failed";
+  | "hard_failed"
+  /** Submitted, settles days later (SEPA direct debit). The webhook records or fails it. */
+  | "pending";
 
 export interface OffSessionResult {
   status: OffSessionStatus;

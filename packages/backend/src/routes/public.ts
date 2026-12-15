@@ -4,6 +4,10 @@ import { deleteMethod, listMethodsForCustomer } from "../services/customer-payme
 import * as invoiceService from "../services/invoice.service";
 import { notifyInvoiceViewed } from "../services/invoice-view.service";
 import {
+  createDirectDebitMandate,
+  normalizeIban,
+} from "../services/payment-gateways/mollie.gateway";
+import {
   getGateway,
   isGatewayEnabled,
   listEnabledGatewayMeta,
@@ -47,6 +51,13 @@ export function setPortalOnlinePaymentChecker(fn: (() => boolean) | null): void 
   portalOnlinePaymentChecker = fn;
 }
 
+/** A submitted direct debit is still settling, so paying by hand would collect twice. */
+function directDebitPending(invoiceId: string): boolean {
+  return !!getDb()
+    .query("SELECT 1 FROM auto_bill_attempts WHERE invoice_id = ? AND status = 'pending' LIMIT 1")
+    .get(invoiceId);
+}
+
 publicRoutes.get("/invoices/:shareToken", (c) => {
   const shareToken = c.req.param("shareToken");
   const invoice = invoiceService.getInvoiceByShareToken(shareToken);
@@ -65,6 +76,7 @@ publicRoutes.get("/invoices/:shareToken", (c) => {
   }
 
   const settings = getAllSettings();
+  const debitPending = directDebitPending(invoice.id);
 
   return c.json({
     success: true,
@@ -82,8 +94,10 @@ publicRoutes.get("/invoices/:shareToken", (c) => {
       },
       // `payment_methods` lists every enabled gateway; `stripe_enabled` is kept
       // for backward compatibility with older public-page bundles.
-      payment_methods: listEnabledGatewayMeta(),
-      stripe_enabled: isStripeConfigured() && getSetting("stripe_enabled") === "true",
+      payment_methods: debitPending ? [] : listEnabledGatewayMeta(),
+      stripe_enabled:
+        !debitPending && isStripeConfigured() && getSetting("stripe_enabled") === "true",
+      direct_debit_pending: debitPending,
     },
   });
 });
@@ -119,6 +133,9 @@ publicRoutes.post("/invoices/:shareToken/pay", async (c) => {
     return c.json({ success: false, error: "Invoice already paid" }, 400);
   if (invoice.status === "voided")
     return c.json({ success: false, error: "Invoice is voided" }, 400);
+  if (directDebitPending(invoice.id)) {
+    return c.json({ success: false, error: "A direct debit for this invoice is in progress" }, 400);
+  }
 
   const balanceDue = outstandingBalance(invoice.total, invoice.amount_paid || 0, invoice.currency);
   if (balanceDue <= 0) return c.json({ success: false, error: "No balance due" }, 400);
@@ -347,6 +364,7 @@ publicRoutes.get("/portal/:token", (c) => {
       invoices,
       stripe_enabled: stripeEnabled,
       card_setup_available: cardSetupAvailable(),
+      sepa_setup_available: sepaSetupAvailable(),
     },
   });
 });
@@ -391,6 +409,49 @@ publicRoutes.get("/portal/:token/payment-methods", (c) => {
   }));
 
   return c.json({ success: true, data });
+});
+
+function sepaSetupAvailable(): boolean {
+  const mollie = getGateway("mollie");
+  return !!mollie && isGatewayEnabled(mollie);
+}
+
+publicRoutes.post("/portal/:token/payment-methods/sepa", async (c) => {
+  const customer = resolvePortalCustomer(c.req.param("token"));
+  if (!customer) return c.json({ success: false, error: "Portal link not found or expired" }, 404);
+  if (!sepaSetupAvailable()) {
+    return c.json({ success: false, error: "Direct debit is not available" }, 400);
+  }
+
+  const body = (await c.req.json().catch(() => ({}))) as {
+    account_holder?: string;
+    iban?: string;
+    consent_text?: string;
+  };
+  const accountHolder = (body.account_holder ?? "").trim().slice(0, 140);
+  const consentText = (body.consent_text ?? "").trim().slice(0, 1000);
+  const iban = normalizeIban(body.iban ?? "");
+  if (!accountHolder) return c.json({ success: false, error: "Account holder is required" }, 400);
+  if (!iban) return c.json({ success: false, error: "Invalid IBAN" }, 400);
+  if (!consentText) return c.json({ success: false, error: "Consent is required" }, 400);
+
+  const email = getDb().query("SELECT email FROM customers WHERE id = ?").get(customer.id) as {
+    email: string | null;
+  } | null;
+  try {
+    const method = await createDirectDebitMandate({
+      customerId: customer.id,
+      customerName: customer.name,
+      customerEmail: email?.email ?? null,
+      accountHolder,
+      iban,
+      consentText,
+    });
+    return c.json({ success: true, data: { id: method.id, last4: method.last4 } });
+  } catch (err) {
+    const message = err instanceof Error ? err.message : "error";
+    return c.json({ success: false, error: `Could not set up direct debit: ${message}` }, 502);
+  }
 });
 
 function cardSetupAvailable(): boolean {

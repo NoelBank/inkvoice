@@ -1364,6 +1364,8 @@ const de: TranslationKeys = {
     quote_rejected: "Sie haben dieses Angebot abgelehnt.",
     accept_failed: "Das Angebot konnte nicht angenommen werden. Bitte versuchen Sie es erneut.",
     reject_failed: "Das Angebot konnte nicht abgelehnt werden. Bitte versuchen Sie es erneut.",
+    direct_debit_pending:
+      "Diese Rechnung wird per Lastschrift eingezogen. Sie müssen nichts weiter tun.",
     save_card: "Diese Karte für zukünftige Rechnungen speichern",
     save_card_consent:
       "Sie ermächtigen {{company}}, diese Karte für zukünftige Rechnungen zu belasten. Sie können sie jederzeit über Ihr Kundenportal entfernen.",
@@ -1658,9 +1660,16 @@ const de: TranslationKeys = {
     send: "Senden",
     you: "Sie",
     staff: "Team",
-    saved_cards: "Gespeicherte Karten",
-    saved_cards_empty: "Noch keine Karte hinterlegt.",
+    saved_cards: "Hinterlegte Zahlungsarten",
+    saved_cards_empty: "Noch keine Zahlungsart hinterlegt.",
     add_card: "Karte hinterlegen",
+    sepa_title: "SEPA-Lastschrift einrichten",
+    sepa_account_holder: "Kontoinhaber",
+    sepa_submit: "Lastschrift erteilen",
+    sepa_saved: "Lastschrift eingerichtet. Künftige Rechnungen werden von diesem Konto eingezogen.",
+    sepa_line: "SEPA-Lastschrift, IBAN endet auf {{last4}}",
+    sepa_mandate:
+      "Ich ermächtige {{company}}, Zahlungen von meinem Konto mittels SEPA-Lastschrift einzuziehen. Die Abwicklung erfolgt über den Zahlungsdienstleister Mollie. Zugleich weise ich mein Kreditinstitut an, diese Lastschriften einzulösen. Die Frist für die Vorabankündigung wird auf einen Tag verkürzt, die Rechnung gilt als Vorabankündigung. Hinweis: Ich kann innerhalb von acht Wochen, beginnend mit dem Belastungsdatum, die Erstattung des belasteten Betrages verlangen. Es gelten dabei die mit meinem Kreditinstitut vereinbarten Bedingungen.",
     card_saved: "Karte gespeichert. Es kann einen Moment dauern, bis sie hier erscheint.",
     remove_card: "Entfernen",
     remove_card_confirm:

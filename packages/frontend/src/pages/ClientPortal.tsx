@@ -1,4 +1,11 @@
-import { CreditCard, Download, ExternalLink, FileText, MessageSquare } from "lucide-react";
+import {
+  CreditCard,
+  Download,
+  ExternalLink,
+  FileText,
+  Landmark,
+  MessageSquare,
+} from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
@@ -6,6 +13,7 @@ import { api } from "@/api/client";
 import { PaymentMethodList, type PaymentMethodListItem } from "@/components/PaymentMethodList";
 import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslation } from "@/i18n";
 import { formatApiError } from "@/lib/format-api-error";
@@ -63,6 +71,11 @@ export default function ClientPortal() {
   const [removingMethod, setRemovingMethod] = useState(false);
   const [cardSetupAvailable, setCardSetupAvailable] = useState(false);
   const [startingCardSetup, setStartingCardSetup] = useState(false);
+  const [sepaSetupAvailable, setSepaSetupAvailable] = useState(false);
+  const [accountHolder, setAccountHolder] = useState("");
+  const [iban, setIban] = useState("");
+  const [sepaConsent, setSepaConsent] = useState(false);
+  const [savingSepa, setSavingSepa] = useState(false);
   const [searchParams, setSearchParams] = useSearchParams();
   const { name: companyName } = useBrand();
 
@@ -81,6 +94,7 @@ export default function ClientPortal() {
           setInvoices(res.data.invoices);
           setStripeEnabled(!!(res.data as any).stripe_enabled);
           setCardSetupAvailable(!!(res.data as any).card_setup_available);
+          setSepaSetupAvailable(!!(res.data as any).sepa_setup_available);
           setPaymentMethods(pmRes.data);
           setLoading(false);
         }
@@ -114,6 +128,31 @@ export default function ClientPortal() {
     } catch (err) {
       toast.error(formatApiError(err, t));
       setStartingCardSetup(false);
+    }
+  };
+
+  const sepaMandateText = t("portal.sepa_mandate", { company: companyName });
+
+  const handleSaveSepa = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!token) return;
+    setSavingSepa(true);
+    try {
+      await api.setupPortalSepa(token, {
+        account_holder: accountHolder,
+        iban,
+        consent_text: sepaMandateText,
+      });
+      const methods = await api.getPortalPaymentMethods(token);
+      setPaymentMethods(methods.data);
+      setAccountHolder("");
+      setIban("");
+      setSepaConsent(false);
+      toast.success(t("portal.sepa_saved"));
+    } catch (err) {
+      toast.error(formatApiError(err, t));
+    } finally {
+      setSavingSepa(false);
     }
   };
 
@@ -239,6 +278,57 @@ export default function ClientPortal() {
         <div className="mb-8">
           <h2 className="text-lg font-semibold mb-3">{t("portal.saved_cards")}</h2>
           <PaymentMethodList methods={paymentMethods} onRemove={(id) => setRemovingMethodId(id)} />
+          {sepaSetupAvailable && (
+            <form
+              onSubmit={handleSaveSepa}
+              className="mt-4 space-y-3 rounded-lg border bg-card p-4"
+            >
+              <h3 className="flex items-center gap-2 text-sm font-medium">
+                <Landmark className="h-4 w-4" />
+                {t("portal.sepa_title")}
+              </h3>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="space-y-1 text-sm">
+                  <label htmlFor="sepa-account-holder" className="text-muted-foreground">
+                    {t("portal.sepa_account_holder")}
+                  </label>
+                  <Input
+                    id="sepa-account-holder"
+                    value={accountHolder}
+                    onChange={(e) => setAccountHolder(e.target.value)}
+                    autoComplete="name"
+                    required
+                  />
+                </div>
+                <div className="space-y-1 text-sm">
+                  <label htmlFor="sepa-iban" className="text-muted-foreground">
+                    IBAN
+                  </label>
+                  <Input
+                    id="sepa-iban"
+                    value={iban}
+                    onChange={(e) => setIban(e.target.value)}
+                    placeholder="DE00 0000 0000 0000 0000 00"
+                    className="font-mono"
+                    required
+                  />
+                </div>
+              </div>
+              <label className="flex items-start gap-2 text-xs text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={sepaConsent}
+                  onChange={(e) => setSepaConsent(e.target.checked)}
+                  className="mt-0.5"
+                  required
+                />
+                <span>{sepaMandateText}</span>
+              </label>
+              <Button type="submit" disabled={savingSepa || !sepaConsent}>
+                {t("portal.sepa_submit")}
+              </Button>
+            </form>
+          )}
           {cardSetupAvailable && (
             <div className="mt-4 rounded-lg border bg-card p-4">
               <p className="text-sm text-muted-foreground">{consentText}</p>

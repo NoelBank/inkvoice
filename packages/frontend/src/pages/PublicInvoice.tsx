@@ -34,6 +34,7 @@ export default function PublicInvoice() {
   const [html, setHtml] = useState("");
   const [invoiceData, setInvoiceData] = useState<any>(null);
   const [paymentMethods, setPaymentMethods] = useState<Array<{ id: string; label: string }>>([]);
+  const [debitPending, setDebitPending] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [saveCard, setSaveCard] = useState(false);
@@ -71,6 +72,7 @@ export default function PublicInvoice() {
                 ? [{ id: "stripe", label: "Stripe" }]
                 : [];
             setPaymentMethods(methods);
+            setDebitPending(jsonData.data.direct_debit_pending === true);
           }
           setLoading(false);
         }
@@ -144,6 +146,11 @@ export default function PublicInvoice() {
               {t("public.back_to_invoice")}
             </a>
           )}
+        </p>
+      )}
+      {debitPending && invoiceData?.status !== "paid" && (
+        <p className="mx-auto my-4 max-w-md rounded-xl border bg-card p-4 text-center text-sm print:hidden">
+          {t("public.direct_debit_pending")}
         </p>
       )}
       <div

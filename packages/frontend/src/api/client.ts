@@ -1124,6 +1124,14 @@ export const api = {
       `/public/portal/${token}/payment-methods/setup`,
       { method: "POST", body: JSON.stringify({ consent_text: consentText }) },
     ),
+  setupPortalSepa: (
+    token: string,
+    body: { account_holder: string; iban: string; consent_text: string },
+  ) =>
+    request<{ success: boolean; data: { id: string; last4: string } }>(
+      `/public/portal/${token}/payment-methods/sepa`,
+      { method: "POST", body: JSON.stringify(body) },
+    ),
   deletePortalPaymentMethod: (token: string, id: string) =>
     request<{ success: boolean; data: { message: string } }>(
       `/public/portal/${token}/payment-methods/${id}`,
