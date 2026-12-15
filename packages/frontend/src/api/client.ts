@@ -1119,6 +1119,11 @@ export const api = {
         created_at: string;
       }>;
     }>(`/public/portal/${token}/payment-methods`),
+  startPortalCardSetup: (token: string, consentText: string) =>
+    request<{ success: boolean; data: { url: string } }>(
+      `/public/portal/${token}/payment-methods/setup`,
+      { method: "POST", body: JSON.stringify({ consent_text: consentText }) },
+    ),
   deletePortalPaymentMethod: (token: string, id: string) =>
     request<{ success: boolean; data: { message: string } }>(
       `/public/portal/${token}/payment-methods/${id}`,

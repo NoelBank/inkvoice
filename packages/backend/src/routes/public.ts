@@ -10,7 +10,7 @@ import {
 } from "../services/payment-gateways/registry";
 import * as quoteService from "../services/quote.service";
 import { getAllSettings, getSetting } from "../services/settings.service";
-import { isStripeConfigured } from "../services/stripe.service";
+import { createCardSetupSession, isStripeConfigured } from "../services/stripe.service";
 import { getPublicReport } from "../services/time-report.service";
 import { outstandingBalance } from "../utils/currency";
 import { isLikelyBot } from "../utils/user-agent";
@@ -346,6 +346,7 @@ publicRoutes.get("/portal/:token", (c) => {
       customer: { name: customer.name, email: customer.email },
       invoices,
       stripe_enabled: stripeEnabled,
+      card_setup_available: cardSetupAvailable(),
     },
   });
 });
@@ -390,6 +391,43 @@ publicRoutes.get("/portal/:token/payment-methods", (c) => {
   }));
 
   return c.json({ success: true, data });
+});
+
+function cardSetupAvailable(): boolean {
+  const stripe = getGateway("stripe");
+  return !!stripe && isGatewayEnabled(stripe);
+}
+
+publicRoutes.post("/portal/:token/payment-methods/setup", async (c) => {
+  const token = c.req.param("token");
+  const customer = resolvePortalCustomer(token);
+  if (!customer) return c.json({ success: false, error: "Portal link not found or expired" }, 404);
+  if (!cardSetupAvailable()) {
+    return c.json({ success: false, error: "Saving a card is not available" }, 400);
+  }
+
+  const body = (await c.req.json().catch(() => ({}))) as { consent_text?: string };
+  const consentText = (body.consent_text ?? "").trim();
+  if (!consentText) return c.json({ success: false, error: "Consent is required" }, 400);
+
+  const email = getDb().query("SELECT email FROM customers WHERE id = ?").get(customer.id) as {
+    email: string | null;
+  } | null;
+  const origin = c.req.header("origin") || "";
+  try {
+    const result = await createCardSetupSession({
+      customerId: customer.id,
+      customerName: customer.name,
+      customerEmail: email?.email ?? null,
+      locale: customerLanguage(customer.id) || getSetting("locale") || null,
+      consentText,
+      successUrl: `${origin}/portal/${token}?card=saved`,
+      cancelUrl: `${origin}/portal/${token}`,
+    });
+    return c.json({ success: true, data: result });
+  } catch (err: any) {
+    return c.json({ success: false, error: `Could not start card setup: ${err.message}` }, 502);
+  }
 });
 
 publicRoutes.delete("/portal/:token/payment-methods/:id", async (c) => {
