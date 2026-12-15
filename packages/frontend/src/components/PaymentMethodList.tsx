@@ -1,4 +1,4 @@
-import { CreditCard, Trash2 } from "lucide-react";
+import { CreditCard, Landmark, Trash2 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useTranslation } from "@/i18n";
@@ -44,15 +44,21 @@ export function PaymentMethodList({ methods, onRemove, readOnly = false }: Payme
           className="flex items-center justify-between gap-3 rounded-md border border-border bg-background/50 p-3"
         >
           <div className="flex items-center gap-2 min-w-0">
-            <CreditCard className="h-4 w-4 text-muted-foreground shrink-0" />
+            {m.brand === "sepa" ? (
+              <Landmark className="h-4 w-4 text-muted-foreground shrink-0" />
+            ) : (
+              <CreditCard className="h-4 w-4 text-muted-foreground shrink-0" />
+            )}
             <div className="flex items-center gap-2 min-w-0">
               <span className="text-sm font-medium truncate">
-                {t("portal.card_line", {
-                  brand: capitalize(m.brand || ""),
-                  last4: m.last4 || "----",
-                  month: String(m.exp_month ?? "").padStart(2, "0"),
-                  year: String(m.exp_year ?? ""),
-                })}
+                {m.brand === "sepa"
+                  ? t("portal.sepa_line", { last4: m.last4 || "----" })
+                  : t("portal.card_line", {
+                      brand: capitalize(m.brand || ""),
+                      last4: m.last4 || "----",
+                      month: String(m.exp_month ?? "").padStart(2, "0"),
+                      year: String(m.exp_year ?? ""),
+                    })}
               </span>
               {!!m.is_default && (
                 <Badge variant="secondary" className="text-[10px]">

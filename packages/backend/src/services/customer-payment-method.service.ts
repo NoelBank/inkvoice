@@ -140,6 +140,16 @@ export async function deleteMethod(
     }
   }
 
+  if (method.gateway === "mollie") {
+    try {
+      const { revokeMandate } = await import("./payment-gateways/mollie.gateway");
+      await revokeMandate(method.gateway_customer_id, method.gateway_method_id);
+    } catch (err) {
+      logger.error({ err, methodId: id }, "Mollie mandate revoke failed, keeping local method");
+      return { success: false, error: "Could not revoke the mandate at the payment provider" };
+    }
+  }
+
   const db = getDb();
   const wasDefault = method.is_default === 1;
   db.run("DELETE FROM customer_payment_methods WHERE id = ?", [id]);

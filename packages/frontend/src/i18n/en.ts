@@ -1329,6 +1329,8 @@ const en = {
     quote_rejected: "You've declined this quote.",
     accept_failed: "The quote could not be accepted. Please try again.",
     reject_failed: "The quote could not be declined. Please try again.",
+    direct_debit_pending:
+      "This invoice is being collected by direct debit. You do not need to do anything.",
     save_card: "Save this card for future invoices",
     save_card_consent:
       "You authorise {{company}} to charge this card for future invoices. You can remove it at any time from your customer portal.",
@@ -1623,9 +1625,16 @@ const en = {
     send: "Send",
     you: "You",
     staff: "Staff",
-    saved_cards: "Saved cards",
-    saved_cards_empty: "No saved cards yet.",
+    saved_cards: "Payment methods",
+    saved_cards_empty: "No payment method saved yet.",
     add_card: "Add a card",
+    sepa_title: "Set up SEPA direct debit",
+    sepa_account_holder: "Account holder",
+    sepa_submit: "Authorise direct debit",
+    sepa_saved: "Direct debit set up. Future invoices will be collected from this account.",
+    sepa_line: "SEPA direct debit, IBAN ending {{last4}}",
+    sepa_mandate:
+      "I authorise {{company}} to collect payments from my account by SEPA direct debit, processed by the payment provider Mollie. At the same time I instruct my bank to honour these direct debits. The advance notice is shortened to one day; the invoice serves as the notice. Note: I can demand a refund of the debited amount within eight weeks of the debit date, under the conditions agreed with my bank.",
     card_saved: "Card saved. It can take a moment to appear here.",
     remove_card: "Remove",
     remove_card_confirm: "Remove this card? Future invoices will not be charged automatically.",

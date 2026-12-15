@@ -162,7 +162,7 @@ async function notifyFailure(
  * terminal charge-failure path at the bottom of attemptAutoBill, so both
  * notify identically and neither can silently claim a delivery that failed.
  */
-async function emailPaymentLinkAndNotify(
+export async function emailPaymentLinkAndNotify(
   invoiceId: string,
   invoiceNumber: string,
   reason: string,
@@ -277,6 +277,8 @@ export async function attemptAutoBill(
     errorMessage: result.errorMessage,
     nextRetryAt,
   });
+
+  if (result.status === "pending") return { ...result, emailedPaymentLink: false };
 
   if (result.status === "succeeded" && result.reference) {
     // This exact charge (same gateway reference) may already sit in the
