@@ -5,6 +5,7 @@ import {
   handlePaymentSuccess,
   isStripeConfigured,
   saveMethodFromCheckoutSession,
+  saveMethodFromSetupSession,
   chargeOffSession as stripeChargeOffSession,
 } from "../stripe.service";
 import type {
@@ -51,6 +52,10 @@ export const stripeGateway: PaymentGateway = {
     const event = await constructWebhookEvent(rawBody, signature);
     if (event.type === "checkout.session.completed") {
       const session = event.data.object as Stripe.Checkout.Session;
+      if (session.mode === "setup") {
+        await saveMethodFromSetupSession(session);
+        return { handled: true, recorded: false };
+      }
       const recorded = handlePaymentSuccess(session as never);
       await saveMethodFromCheckoutSession(session);
       return { handled: true, recorded };

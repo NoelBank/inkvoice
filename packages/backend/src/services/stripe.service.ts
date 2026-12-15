@@ -299,6 +299,95 @@ export async function saveMethodFromCheckoutSession(
   }
 }
 
+function existingStripeCustomer(customerId: string): string | null {
+  const row = getDb()
+    .query(
+      `SELECT gateway_customer_id FROM customer_payment_methods
+       WHERE customer_id = ? AND gateway = 'stripe' ORDER BY created_at ASC LIMIT 1`,
+    )
+    .get(customerId) as { gateway_customer_id: string } | null;
+  return row?.gateway_customer_id ?? null;
+}
+
+/**
+ * Checkout in setup mode: the customer saves a card from the portal without
+ * paying anything. Cards saved this way are reused under one Stripe customer,
+ * so they all appear together in the Stripe dashboard.
+ */
+export async function createCardSetupSession(opts: {
+  customerId: string;
+  customerName: string;
+  customerEmail: string | null;
+  locale?: string | null;
+  consentText: string;
+  successUrl: string;
+  cancelUrl: string;
+}): Promise<{ url: string }> {
+  const stripe = await getStripe();
+  const stripeCustomer =
+    existingStripeCustomer(opts.customerId) ??
+    (
+      await stripe.customers.create({
+        name: opts.customerName,
+        email: opts.customerEmail || undefined,
+        metadata: { customer_id: opts.customerId },
+      })
+    ).id;
+
+  const session = await stripe.checkout.sessions.create({
+    mode: "setup",
+    payment_method_types: ["card"],
+    customer: stripeCustomer,
+    locale: stripeLocale(opts.locale) as CheckoutSessionParams["locale"],
+    metadata: {
+      save_card: "1",
+      customer_id: opts.customerId,
+      consent_text: opts.consentText.slice(0, 480),
+    },
+    success_url: opts.successUrl,
+    cancel_url: opts.cancelUrl,
+  });
+  return { url: session.url! };
+}
+
+/** Persist the card from a completed setup-mode Checkout session. Never throws. */
+export async function saveMethodFromSetupSession(session: Stripe.Checkout.Session): Promise<void> {
+  if (session.mode !== "setup" || session.status !== "complete") return;
+  if (session.metadata?.save_card !== "1") return;
+  const customerId = session.metadata?.customer_id;
+  if (!customerId) return;
+
+  try {
+    const stripe = await getStripe();
+    const setupIntentId =
+      typeof session.setup_intent === "string" ? session.setup_intent : session.setup_intent?.id;
+    if (!setupIntentId) return;
+
+    const intent = await stripe.setupIntents.retrieve(setupIntentId);
+    if (intent.status !== "succeeded") return;
+    const methodId =
+      typeof intent.payment_method === "string" ? intent.payment_method : intent.payment_method?.id;
+    const gatewayCustomerId =
+      typeof intent.customer === "string" ? intent.customer : intent.customer?.id;
+    if (!methodId || !gatewayCustomerId) return;
+
+    const method = await stripe.paymentMethods.retrieve(methodId);
+    const { saveMethod } = await import("./customer-payment-method.service");
+    saveMethod({
+      customerId,
+      gatewayCustomerId,
+      gatewayMethodId: methodId,
+      brand: method.card?.brand ?? null,
+      last4: method.card?.last4 ?? null,
+      expMonth: method.card?.exp_month ?? null,
+      expYear: method.card?.exp_year ?? null,
+      consentText: session.metadata?.consent_text || null,
+    });
+  } catch (err) {
+    logger.error({ err, sessionId: session.id }, "Could not save card from setup session");
+  }
+}
+
 // Codes that will never succeed on a retry: the card or account is wrong, not
 // momentarily unable to pay. Retrying these only burns the attempt budget and
 // can look like card testing to the issuer.

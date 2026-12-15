@@ -1659,8 +1659,9 @@ const de: TranslationKeys = {
     you: "Sie",
     staff: "Team",
     saved_cards: "Gespeicherte Karten",
-    saved_cards_empty:
-      'Keine gespeicherten Karten. Aktivieren Sie "Diese Karte speichern" bei der nächsten Rechnungszahlung.',
+    saved_cards_empty: "Noch keine Karte hinterlegt.",
+    add_card: "Karte hinterlegen",
+    card_saved: "Karte gespeichert. Es kann einen Moment dauern, bis sie hier erscheint.",
     remove_card: "Entfernen",
     remove_card_confirm:
       "Diese Karte entfernen? Zukünftige Rechnungen werden nicht mehr automatisch belastet.",

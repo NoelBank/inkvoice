@@ -1,6 +1,6 @@
-import { Download, ExternalLink, FileText, MessageSquare } from "lucide-react";
+import { CreditCard, Download, ExternalLink, FileText, MessageSquare } from "lucide-react";
 import { Fragment, useEffect, useMemo, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useParams, useSearchParams } from "react-router-dom";
 import { toast } from "sonner";
 import { api } from "@/api/client";
 import { PaymentMethodList, type PaymentMethodListItem } from "@/components/PaymentMethodList";
@@ -8,8 +8,10 @@ import { ConfirmDialog } from "@/components/shared/ConfirmDialog";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { useTranslation } from "@/i18n";
+import { formatApiError } from "@/lib/format-api-error";
 import { getPortalPayHandler } from "@/lib/portal-payment";
 import { formatCurrency, formatDate } from "@/lib/utils";
+import { useBrand } from "@/stores/brand.store";
 
 interface PortalCustomer {
   name: string;
@@ -59,6 +61,10 @@ export default function ClientPortal() {
   const [postingId, setPostingId] = useState<string | null>(null);
   const [removingMethodId, setRemovingMethodId] = useState<string | null>(null);
   const [removingMethod, setRemovingMethod] = useState(false);
+  const [cardSetupAvailable, setCardSetupAvailable] = useState(false);
+  const [startingCardSetup, setStartingCardSetup] = useState(false);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { name: companyName } = useBrand();
 
   useEffect(() => {
     if (!token) return;
@@ -74,6 +80,7 @@ export default function ClientPortal() {
           setCustomer(res.data.customer);
           setInvoices(res.data.invoices);
           setStripeEnabled(!!(res.data as any).stripe_enabled);
+          setCardSetupAvailable(!!(res.data as any).card_setup_available);
           setPaymentMethods(pmRes.data);
           setLoading(false);
         }
@@ -89,6 +96,26 @@ export default function ClientPortal() {
       cancelled = true;
     };
   }, [token, t]);
+
+  useEffect(() => {
+    if (searchParams.get("card") !== "saved") return;
+    toast.success(t("portal.card_saved"));
+    setSearchParams({}, { replace: true });
+  }, [searchParams, setSearchParams, t]);
+
+  const consentText = t("public.save_card_consent", { company: companyName });
+
+  const handleAddCard = async () => {
+    if (!token) return;
+    setStartingCardSetup(true);
+    try {
+      const res = await api.startPortalCardSetup(token, consentText);
+      window.location.href = res.data.url;
+    } catch (err) {
+      toast.error(formatApiError(err, t));
+      setStartingCardSetup(false);
+    }
+  };
 
   const handleRemoveMethod = async () => {
     if (!token || !removingMethodId) return;
@@ -212,6 +239,15 @@ export default function ClientPortal() {
         <div className="mb-8">
           <h2 className="text-lg font-semibold mb-3">{t("portal.saved_cards")}</h2>
           <PaymentMethodList methods={paymentMethods} onRemove={(id) => setRemovingMethodId(id)} />
+          {cardSetupAvailable && (
+            <div className="mt-4 rounded-lg border bg-card p-4">
+              <p className="text-sm text-muted-foreground">{consentText}</p>
+              <Button className="mt-3" onClick={handleAddCard} disabled={startingCardSetup}>
+                <CreditCard className="mr-2 h-4 w-4" />
+                {t("portal.add_card")}
+              </Button>
+            </div>
+          )}
         </div>
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
