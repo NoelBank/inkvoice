@@ -34,6 +34,13 @@ function resolveExchangeRate(currency: string | undefined, provided: number | un
   return provided && provided > 0 ? provided : 1;
 }
 
+function defaultCurrency(customerId: string): string {
+  const customer = getDb().query("SELECT currency FROM customers WHERE id = ?").get(customerId) as {
+    currency: string | null;
+  } | null;
+  return customer?.currency || getBaseCurrency();
+}
+
 interface InvoiceFilterParams {
   status?: string;
   customer_id?: string;
@@ -324,6 +331,7 @@ export function getInvoice(id: string): InvoiceWithItems | null {
 export function createInvoice(data: CreateInvoiceData): InvoiceWithItems {
   const db = getDb();
   const cashDiscount = normalizeCashDiscount(data);
+  const currency = data.currency || defaultCurrency(data.customer_id);
 
   // Wrap in transaction for atomicity (prevents invoice number race condition)
   const id = db.transaction(() => {
@@ -369,8 +377,8 @@ export function createInvoice(data: CreateInvoiceData): InvoiceWithItems {
         totals.total,
         data.notes || null,
         data.payment_terms || null,
-        data.currency || "USD",
-        resolveExchangeRate(data.currency, data.exchange_rate),
+        currency,
+        resolveExchangeRate(currency, data.exchange_rate),
         data.locale || null,
         data.template_id || null,
       ],
