@@ -3,7 +3,7 @@ import { getDb } from "../../database/connection";
 import { currencyDecimals } from "../../utils/currency";
 import { todayIso } from "../../utils/date";
 import { getEnv } from "../../utils/env";
-import { logUnrecordedGatewayPayment, recordPayment } from "../payment.service";
+import { logUnrecordedGatewayPayment, recordChargeback, recordPayment } from "../payment.service";
 import { invoiceLabel, languageOf } from "./strings";
 import type {
   CheckoutContext,
@@ -248,6 +248,42 @@ async function handleFailedDebit(payment: any, invoiceId: string): Promise<void>
   );
 }
 
+/**
+ * A charged back payment keeps the status "paid" at Mollie; only
+ * amountChargedBack shows that the money is gone again.
+ */
+async function handleChargeback(payment: any, invoiceId: string): Promise<void> {
+  const amount = Number.parseFloat(payment.amountChargedBack?.value ?? "0");
+  if (!(amount > 0)) return;
+
+  const list = await mollieFetch(`/payments/${payment.id}/chargebacks`);
+  const chargeback = list._embedded?.chargebacks?.[0];
+  const reason = [chargeback?.reason?.code, chargeback?.reason?.description]
+    .filter(Boolean)
+    .join(" ");
+  const booked = recordChargeback(invoiceId, payment.id, {
+    amount,
+    payment_date: chargeback?.createdAt ? String(chargeback.createdAt).slice(0, 10) : todayIso(),
+    notes: `Charged back via Mollie${reason ? `: ${reason}` : ""}`,
+  });
+  if (!booked) return;
+
+  getDb().run(
+    `UPDATE auto_bill_attempts SET status = 'hard_failed', error_code = 'mollie_charged_back', error_message = ?
+     WHERE gateway_reference = ?`,
+    [reason || null, payment.id],
+  );
+  const invoice = getDb()
+    .query("SELECT invoice_number FROM invoices WHERE id = ?")
+    .get(invoiceId) as { invoice_number: string } | null;
+  const { emailPaymentLinkAndNotify } = await import("../auto-bill.service");
+  await emailPaymentLinkAndNotify(
+    invoiceId,
+    invoice?.invoice_number ?? "",
+    `payment charged back${reason ? `: ${reason}` : ""}`,
+  );
+}
+
 export const mollieGateway: PaymentGateway = {
   id: "mollie",
   label: "Mollie",
@@ -288,7 +324,10 @@ export const mollieGateway: PaymentGateway = {
     const alreadyRecorded = getDb()
       .query("SELECT 1 FROM payments WHERE invoice_id = ? AND reference = ? LIMIT 1")
       .get(invoiceId, payment.id);
-    if (alreadyRecorded) return { handled: true, recorded: false };
+    if (alreadyRecorded) {
+      await handleChargeback(payment, invoiceId);
+      return { handled: true, recorded: false };
+    }
 
     const amount = Number.parseFloat(payment.amount.value);
     const recorded = recordPayment(invoiceId, {
@@ -307,6 +346,7 @@ export const mollieGateway: PaymentGateway = {
         error: recorded.error,
       });
     }
+    await handleChargeback(payment, invoiceId);
     return { handled: true, recorded: recorded.success };
   },
 

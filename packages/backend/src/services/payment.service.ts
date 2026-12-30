@@ -162,6 +162,41 @@ export function recordPayment(
 }
 
 /**
+ * The payer's bank took a recorded gateway payment back. Books a negative
+ * payment next to the original, so the period it was received in stays as it
+ * was, and reopens the invoice. Returns false when there is nothing to book.
+ */
+export function recordChargeback(
+  invoiceId: string,
+  reference: string,
+  data: { amount: number; payment_date: string; notes: string },
+): boolean {
+  const db = getDb();
+  const original = db
+    .query("SELECT method FROM payments WHERE invoice_id = ? AND reference = ?")
+    .get(invoiceId, reference) as { method: string } | null;
+  if (!original) return false;
+
+  const booked = db.run(
+    `INSERT OR IGNORE INTO payments (id, invoice_id, amount, payment_date, method, reference, notes)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [
+      crypto.randomBytes(16).toString("hex"),
+      invoiceId,
+      -data.amount,
+      data.payment_date,
+      original.method,
+      `${reference}:chargeback`,
+      data.notes,
+    ],
+  ).changes;
+  if (booked === 0) return false;
+
+  recalculateInvoicePayments(invoiceId);
+  return true;
+}
+
+/**
  * A gateway confirmed a payment, so the money has moved, but recordPayment
  * refused it: the invoice was voided, completed or moved to the trash before
  * the customer finished paying. Leave a trace the merchant can find, as

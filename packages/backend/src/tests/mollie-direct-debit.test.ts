@@ -246,6 +246,63 @@ describe("collecting an invoice by direct debit", () => {
     expect(page.data.direct_debit_pending).toBe(false);
   });
 
+  test("a debit charged back after it was paid reopens the invoice once", async () => {
+    const customer = await customerWithMandate();
+    const invoiceId = sentInvoice(customer.id);
+    mollie(() => ({ status: 201, body: { id: "tr_debit4", status: "pending" } }));
+    await attemptAutoBill(invoiceId);
+
+    const paid = {
+      id: "tr_debit4",
+      status: "paid",
+      method: "directdebit",
+      amount: { value: "270.00", currency: "EUR" },
+      paidAt: "2026-12-04T10:00:00+00:00",
+      metadata: { invoice_id: invoiceId, auto_bill: "1" },
+    };
+    mollie(() => ({ body: paid }));
+    await webhook("tr_debit4");
+    expect(getInvoice(invoiceId)!.status).toBe("paid");
+
+    mollie((call) =>
+      call.url.endsWith("/chargebacks")
+        ? {
+            body: {
+              _embedded: {
+                chargebacks: [
+                  {
+                    createdAt: "2026-12-09T08:00:00+00:00",
+                    reason: { code: "AC06", description: "Account blocked" },
+                  },
+                ],
+              },
+            },
+          }
+        : { body: { ...paid, amountChargedBack: { value: "270.00", currency: "EUR" } } },
+    );
+    expect((await webhook("tr_debit4")).status).toBe(200);
+    await webhook("tr_debit4");
+
+    const invoice = getInvoice(invoiceId)!;
+    expect(invoice.status).toBe("sent");
+    expect(invoice.amount_paid).toBe(0);
+    const amounts = getDb()
+      .query("SELECT amount FROM payments WHERE invoice_id = ? ORDER BY payment_date")
+      .all(invoiceId);
+    expect(amounts).toEqual([{ amount: 270 }, { amount: -270 }]);
+    const failures = getDb()
+      .query(
+        "SELECT COUNT(*) AS n FROM activity_log WHERE action = 'auto_bill_failed' AND resource_id = ?",
+      )
+      .get(invoiceId) as { n: number };
+    expect(failures.n).toBe(1);
+
+    const page = (await (
+      await app.request(`/api/v1/public/invoices/${invoice.share_token}`)
+    ).json()) as any;
+    expect(page.data.direct_debit_pending).toBe(false);
+  });
+
   test("removing the method revokes the mandate at Mollie", async () => {
     const customer = await customerWithMandate();
     const [method] = listMethodsForCustomer(customer.id);
