@@ -5,6 +5,7 @@ import { createApp } from "../app";
 import { closeDatabase, getDb, initDatabase } from "../database/connection";
 import { runMigrations } from "../database/migrations";
 import { seed } from "../database/seed";
+import { updateSettings } from "../services/settings.service";
 import { resetEnvCache } from "../utils/env";
 
 const TEST_DB = "./data/test-api-tokens-mcp.db";
@@ -135,6 +136,34 @@ describe("MCP endpoint", () => {
     ).json()) as any;
     expect(call.result.isError).toBe(false);
     expect(call.result.content[0].text).toContain("c-mcp");
+  });
+
+  test("a draft without a currency uses the customer's, else the base currency", async () => {
+    const { token } = await createKey();
+    getDb().run(
+      "INSERT INTO customers (id, name, currency) VALUES ('c-chf', 'CHF Kunde', 'CHF'), ('c-base', 'Kunde', NULL)",
+    );
+    updateSettings({ base_currency: "EUR" });
+    const draftCurrency = async (customerId: string) => {
+      const call = (await (
+        await rpc(token, {
+          jsonrpc: "2.0",
+          id: 5,
+          method: "tools/call",
+          params: {
+            name: "create_invoice_draft",
+            arguments: {
+              customer_id: customerId,
+              issue_date: "2027-01-01",
+              items: [{ description: "Betreuung", quantity: 1, unit_price: 59 }],
+            },
+          },
+        })
+      ).json()) as any;
+      return JSON.parse(call.result.content[0].text).data.currency;
+    };
+    expect(await draftCurrency("c-chf")).toBe("CHF");
+    expect(await draftCurrency("c-base")).toBe("EUR");
   });
 
   test("a failing REST call comes back as a tool error, not a protocol error", async () => {
