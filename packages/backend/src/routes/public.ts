@@ -4,8 +4,10 @@ import { deleteMethod, listMethodsForCustomer } from "../services/customer-payme
 import * as invoiceService from "../services/invoice.service";
 import { notifyInvoiceViewed } from "../services/invoice-view.service";
 import {
+  checkoutPending,
   createDirectDebitMandate,
   normalizeIban,
+  refreshCheckouts,
 } from "../services/payment-gateways/mollie.gateway";
 import {
   getGateway,
@@ -58,8 +60,10 @@ function directDebitPending(invoiceId: string): boolean {
     .get(invoiceId);
 }
 
-publicRoutes.get("/invoices/:shareToken", (c) => {
+publicRoutes.get("/invoices/:shareToken", async (c) => {
   const shareToken = c.req.param("shareToken");
+  const shared = invoiceService.getInvoiceByShareToken(shareToken);
+  if (shared) await refreshCheckouts(shared.id);
   const invoice = invoiceService.getInvoiceByShareToken(shareToken);
 
   if (!invoice) {
@@ -98,6 +102,7 @@ publicRoutes.get("/invoices/:shareToken", (c) => {
       stripe_enabled:
         !debitPending && isStripeConfigured() && getSetting("stripe_enabled") === "true",
       direct_debit_pending: debitPending,
+      payment_pending: checkoutPending(invoice.id),
     },
   });
 });

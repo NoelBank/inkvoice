@@ -1277,6 +1277,23 @@ const MIGRATIONS: Migration[] = [
       `);
     },
   },
+  {
+    version: 39,
+    name: "mollie_checkouts",
+    up: (db) => {
+      db.exec(`
+        CREATE TABLE IF NOT EXISTS mollie_checkouts (
+          payment_id TEXT PRIMARY KEY,
+          invoice_id TEXT NOT NULL REFERENCES invoices(id) ON DELETE CASCADE,
+          status TEXT NOT NULL,
+          method TEXT,
+          created_at TEXT DEFAULT (datetime('now'))
+        );
+        CREATE INDEX IF NOT EXISTS idx_mollie_checkouts_invoice
+          ON mollie_checkouts(invoice_id);
+      `);
+    },
+  },
 ];
 
 export const LATEST_MIGRATION_VERSION = MIGRATIONS[MIGRATIONS.length - 1].version;

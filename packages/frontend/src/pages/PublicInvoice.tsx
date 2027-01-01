@@ -35,6 +35,8 @@ export default function PublicInvoice() {
   const [invoiceData, setInvoiceData] = useState<any>(null);
   const [paymentMethods, setPaymentMethods] = useState<Array<{ id: string; label: string }>>([]);
   const [debitPending, setDebitPending] = useState(false);
+  const [paymentPending, setPaymentPending] = useState(false);
+  const [payAnotherWay, setPayAnotherWay] = useState(false);
   const [paying, setPaying] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [saveCard, setSaveCard] = useState(false);
@@ -73,6 +75,7 @@ export default function PublicInvoice() {
                 : [];
             setPaymentMethods(methods);
             setDebitPending(jsonData.data.direct_debit_pending === true);
+            setPaymentPending(jsonData.data.payment_pending === true);
           }
           setLoading(false);
         }
@@ -133,12 +136,27 @@ export default function PublicInvoice() {
     }
   };
 
-  const showPayment =
-    !paymentDone && paymentMethods.length > 0 && balanceDue > 0 && invoiceData?.status !== "paid";
+  const canPay = paymentMethods.length > 0 && balanceDue > 0 && invoiceData?.status !== "paid";
+  const waitingForPayment = paymentPending && canPay;
+  const showPayment = canPay && (waitingForPayment ? payAnotherWay : !paymentDone);
 
   return (
     <div>
-      {paymentDone && (
+      {waitingForPayment && (
+        <div className="mx-auto my-4 max-w-md rounded-xl border bg-card p-4 text-center text-sm print:hidden">
+          <p>{t("public.payment_pending")}</p>
+          {!payAnotherWay && (
+            <button
+              type="button"
+              className="mt-2 cursor-pointer underline"
+              onClick={() => setPayAnotherWay(true)}
+            >
+              {t("public.pay_another_way")}
+            </button>
+          )}
+        </div>
+      )}
+      {paymentDone && !waitingForPayment && (
         <p className="mx-auto my-4 max-w-sm rounded-xl border bg-card p-4 text-center text-sm print:hidden">
           {t("public.payment_received")}{" "}
           {invoiceData?.status !== "paid" && (
