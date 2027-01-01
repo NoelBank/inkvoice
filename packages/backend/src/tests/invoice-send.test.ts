@@ -1,6 +1,7 @@
-import { afterAll, beforeAll, describe, expect, mock, test } from "bun:test";
+import { afterAll, beforeAll, beforeEach, describe, expect, mock, test } from "bun:test";
 import crypto from "node:crypto";
 import { unlinkSync } from "node:fs";
+import { PDFDocument } from "pdf-lib";
 import { closeDatabase, getDb, initDatabase } from "../database/connection";
 import { runMigrations } from "../database/migrations";
 import { seed } from "../database/seed";
@@ -13,6 +14,8 @@ import {
 } from "../services/invoice-send.service";
 import { getAllSettings, updateSettings } from "../services/settings.service";
 import { resetEnvCache } from "../utils/env";
+import { initXmlProfiles } from "../xml/init";
+import { pdfTextRuns } from "./pdf-text";
 
 const TEST_DB = "./data/test-invoice-send.db";
 let customerId: string;
@@ -227,6 +230,121 @@ describe("sendInvoiceEmail", () => {
         invoice_email_body: "",
       });
     }
+  });
+});
+
+describe("invoice PDF in the email", () => {
+  const realEmail = { ...emailService };
+  let attachments: NonNullable<Parameters<typeof emailService.sendEmail>[0]["attachments"]> = [];
+  let germanTemplateId: string;
+
+  beforeEach(() => {
+    initXmlProfiles();
+    mock.module("../services/email.service", () => ({
+      ...realEmail,
+      isEmailConfigured: async () => true,
+      sendEmail: async (opts: Parameters<typeof emailService.sendEmail>[0]) => {
+        attachments = opts.attachments ?? [];
+        return { success: true as const };
+      },
+    }));
+    germanTemplateId = (
+      getDb().query("SELECT id FROM templates WHERE name = 'Deutsch'").get() as { id: string }
+    ).id;
+    updateSettings({
+      company_name: "Erika Muster",
+      company_address: "Musterweg 1\n30159 Hannover",
+      company_country: "DE",
+      company_tax_id: "12/345/67890",
+      company_bank_details: "IBAN: DE02120300000000202051\nBIC: BYLADEM1001",
+      number_format: "1.000,00",
+      date_format: "DD.MM.YYYY",
+    });
+  });
+
+  afterAll(() => {
+    mock.module("../services/email.service", () => realEmail);
+    updateSettings({ einvoice_enabled: "false", company_country: "" });
+  });
+
+  function germanInvoice(items = [{ description: "Quartalsrate", quantity: 1, unit_price: 200 }]) {
+    return createInvoice({
+      customer_id: customerId,
+      issue_date: "2027-01-01",
+      due_date: "2027-01-15",
+      currency: "EUR",
+      payment_terms: "Net 14",
+      template_id: germanTemplateId,
+      items,
+    });
+  }
+
+  async function sentPdfText(invoiceId: string, opts = {}) {
+    const result = await sendInvoiceEmail(invoiceId, opts);
+    expect(result.success).toBe(true);
+    expect(attachments.map((a) => a.contentType)).toEqual(["application/pdf"]);
+    return pdfTextRuns(new Uint8Array(attachments[0].content));
+  }
+
+  test("is attached without the e-invoice module and says what the printed invoice says", async () => {
+    updateSettings({ einvoice_enabled: "false" });
+    const inv = germanInvoice();
+    const text = await sentPdfText(inv.id);
+
+    const number = finaliseForSending(inv.id)!.invoice_number;
+    expect(attachments[0].filename).toBe(`${number}.pdf`);
+    expect(text).toContain("RECHNUNG");
+    expect(text).toContain(number);
+    expect(text).toContain("15.01.2027");
+    expect(text).toContain("200,00\u00a0€");
+    expect(text).toContain("IBAN: DE02120300000000202051");
+    expect(text).toContain("Steuernummer: 12/345/67890");
+    expect(text.join("\n")).toContain("§19 Abs.1 UStG");
+    expect(text.join("\n")).not.toContain("Umsatzsteuer 0");
+    expect(text.join("\n")).not.toContain("XML");
+  });
+
+  test("replaces an e-invoice that a scheduled email leaves out because of errors", async () => {
+    updateSettings({ einvoice_enabled: "true" });
+    const inv = germanInvoice();
+    const text = await sentPdfText(inv.id, { skipInvalidEinvoice: true });
+    expect(attachments[0].filename).not.toContain("zugferd");
+    expect(text).toContain("RECHNUNG");
+  });
+
+  test("is not added next to an attached e-invoice", async () => {
+    updateSettings({ einvoice_enabled: "true" });
+    await sentPdfText(germanInvoice().id);
+    expect(attachments[0].filename).toContain("zugferd");
+  });
+
+  test("is in English for an invoice printed in English", async () => {
+    updateSettings({ einvoice_enabled: "false" });
+    const text = await sentPdfText(newDraft().id);
+    expect(text).toContain("INVOICE");
+    expect(text).not.toContain("RECHNUNG");
+  });
+
+  test("continues on further pages instead of cutting off a long invoice", async () => {
+    updateSettings({ einvoice_enabled: "false" });
+    const items = Array.from({ length: 80 }, (_, i) => ({
+      description: `Leistung ${i + 1}`,
+      quantity: 1,
+      unit_price: 10,
+    }));
+    await sentPdfText(germanInvoice(items).id);
+    const pdf = await PDFDocument.load(attachments[0].content);
+    expect(pdf.getPageCount()).toBeGreaterThan(1);
+  });
+
+  test("shows what was already paid and what is still due", async () => {
+    updateSettings({ einvoice_enabled: "false" });
+    const inv = germanInvoice();
+    finaliseForSending(inv.id);
+    getDb().run("UPDATE invoices SET amount_paid = 50 WHERE id = ?", [inv.id]);
+    const text = await sentPdfText(inv.id);
+    expect(text).toContain("Offener Betrag");
+    expect(text).toContain("150,00\u00a0€");
   });
 });
 

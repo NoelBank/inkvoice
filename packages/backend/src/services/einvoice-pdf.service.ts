@@ -68,6 +68,103 @@ const COL_QTY = 315;
 const COL_PRICE = 405;
 const COL_TOTAL = TABLE_W;
 const TOTALS_LABEL = 285;
+const FOOTER_TOP = 55;
+
+export type InvoicePdfLanguage = "de" | "en";
+
+interface InvoicePdfLabels {
+  invoice: string;
+  creditNote: string;
+  invoiceNumber: string;
+  creditNoteNumber: string;
+  email: string;
+  phone: string;
+  vatId: string;
+  taxNumber: string;
+  date: string;
+  dueDate: string;
+  serviceDate: string;
+  servicePeriod: string;
+  until: string;
+  currency: string;
+  billTo: string;
+  position: string;
+  description: string;
+  quantity: string;
+  unitPrice: string;
+  lineTotal: string;
+  subtotal: string;
+  discount: string;
+  total: string;
+  creditTotal: string;
+  kleinunternehmer: string;
+  reverseCharge: string;
+  paymentTerms: string;
+  notes: string;
+}
+
+const LABELS: Record<InvoicePdfLanguage, InvoicePdfLabels> = {
+  de: {
+    invoice: "Rechnung",
+    creditNote: "Gutschrift",
+    invoiceNumber: "Rechnungs-Nr.",
+    creditNoteNumber: "Gutschrift-Nr.",
+    email: "E-Mail",
+    phone: "Telefon",
+    vatId: "USt-IdNr.",
+    taxNumber: "Steuernummer",
+    date: "Datum",
+    dueDate: "Fällig am",
+    serviceDate: "Leistungsdatum",
+    servicePeriod: "Leistungszeitraum",
+    until: "bis",
+    currency: "Währung",
+    billTo: "Rechnungsempfänger",
+    position: "Pos.",
+    description: "Beschreibung",
+    quantity: "Menge",
+    unitPrice: "Einzelpreis",
+    lineTotal: "Gesamt",
+    subtotal: "Zwischensumme",
+    discount: "Rabatt",
+    total: "Gesamtbetrag",
+    creditTotal: "Gutschrift gesamt",
+    kleinunternehmer: "Kleinunternehmer gemäß §19 Abs.1 UStG: keine Umsatzsteuer ausgewiesen.",
+    reverseCharge: "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge).",
+    paymentTerms: "Zahlungsbedingungen",
+    notes: "Anmerkungen",
+  },
+  en: {
+    invoice: "Invoice",
+    creditNote: "Credit note",
+    invoiceNumber: "Invoice no.",
+    creditNoteNumber: "Credit note no.",
+    email: "Email",
+    phone: "Phone",
+    vatId: "VAT ID",
+    taxNumber: "Tax number",
+    date: "Date",
+    dueDate: "Due date",
+    serviceDate: "Service date",
+    servicePeriod: "Service period",
+    until: "to",
+    currency: "Currency",
+    billTo: "Bill to",
+    position: "No.",
+    description: "Description",
+    quantity: "Quantity",
+    unitPrice: "Unit price",
+    lineTotal: "Amount",
+    subtotal: "Subtotal",
+    discount: "Discount",
+    total: "Total",
+    creditTotal: "Credit total",
+    kleinunternehmer: "No VAT is charged under § 19 (1) UStG (German small business rule).",
+    reverseCharge: "Reverse charge: VAT is payable by the recipient.",
+    paymentTerms: "Payment terms",
+    notes: "Notes",
+  },
+};
 
 interface EinvoicePdfInput {
   data: XmlInvoiceData;
@@ -86,7 +183,62 @@ interface EinvoicePdfResult {
 
 export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<EinvoicePdfResult> {
   const { data, facturXml } = input;
+  const { pdf, title, subject, created } = await drawInvoice(data, {
+    language: "de",
+    footer: (total) =>
+      `E-Rechnung (${data.type === "credit_note" ? "Gutschrift" : "Rechnung"} · ZUGFeRD/Factur-X) mit eingebettetem XML. Gesamt ${total}`,
+  });
+
+  // ---------- Embed Factur-X XML (PDF/A-3 associated file) ----------
+  const xmlFileName = input.xmlFileName || FACTURX_FILE_NAME;
+  await pdf.attach(utf8Bytes(facturXml), xmlFileName, {
+    mimeType: "application/xml",
+    description: `Factur-X ${data.type === "credit_note" ? "Gutschrift" : "Rechnung"} ${data.invoice_number}`,
+    creationDate: created,
+    modificationDate: created,
+    afRelationship: AFRelationship.Alternative,
+  });
+
+  makePdfA3(pdf, {
+    title,
+    subject,
+    created,
+    icc: assets().icc,
+    xmlFileName,
+    fingerprint: facturXml,
+  });
+
+  return { pdfBytes: await pdf.save(), pdfName: input.pdfName || `${data.invoice_number}.pdf` };
+}
+
+/** The same page as a plain PDF without XML, for workspaces that send no e-invoice. */
+export async function buildInvoicePdf(
+  data: XmlInvoiceData,
+  opts: Omit<DrawInvoiceOptions, "footer">,
+): Promise<Uint8Array> {
+  const { pdf } = await drawInvoice(data, {
+    ...opts,
+    footer: () =>
+      `${LABELS[opts.language][data.type === "credit_note" ? "creditNote" : "invoice"]} ${data.invoice_number}`,
+  });
+  return pdf.save();
+}
+
+interface DrawInvoiceOptions {
+  language: InvoicePdfLanguage;
+  footer: (total: string) => string;
+  /** Rows under the total, such as the amount already paid. Already formatted. */
+  rowsAfterTotal?: Array<[string, string]>;
+  /** Printed first in the notes. */
+  extraNotes?: string[];
+}
+
+async function drawInvoice(
+  data: XmlInvoiceData,
+  opts: DrawInvoiceOptions,
+): Promise<{ pdf: PDFDocument; title: string; subject: string; created: Date }> {
   const isCredit = data.type === "credit_note";
+  const label = LABELS[opts.language];
   const currency = data.currency || "EUR";
   const localeOverride = normalizeEinvoiceLocale(data.locale);
   const numberFormat = data.number_format || undefined;
@@ -97,7 +249,7 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
   // PDF/A compares the Info dictionary with the XMP metadata, so both get the
   // same values (dates to the second).
   const created = new Date(Math.floor(Date.now() / 1000) * 1000);
-  const title = `${isCredit ? "Gutschrift" : "Rechnung"} ${data.invoice_number}`;
+  const title = `${isCredit ? label.creditNote : label.invoice} ${data.invoice_number}`;
   const subject = `${isCredit ? "Credit note" : "Invoice"} ${data.invoice_number}`;
   const pdf = await PDFDocument.create({ updateMetadata: false });
   pdf.setTitle(title);
@@ -108,9 +260,9 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
   pdf.setModificationDate(created);
 
   pdf.registerFontkit(fontkit);
-  const { font: ttf, icc } = assets();
+  const { font: ttf } = assets();
   const font = await pdf.embedFont(ttf, { subset: true });
-  const page = pdf.addPage([PAGE_W, PAGE_H]);
+  let page = pdf.addPage([PAGE_W, PAGE_H]);
 
   let y = PAGE_H - MARGIN;
 
@@ -127,37 +279,46 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
   ].filter((v): v is string => !!v);
   if (sellerAddr.length) y = lines(page, sellerAddr.join("\n"), 10, MARGIN, y, font, INK, 13);
   const contact = [
-    data.supplier.email && `E-Mail: ${data.supplier.email}`,
-    data.supplier.phone && `Telefon: ${data.supplier.phone}`,
+    data.supplier.email && `${label.email}: ${data.supplier.email}`,
+    data.supplier.phone && `${label.phone}: ${data.supplier.phone}`,
   ].filter(Boolean);
   if (contact.length) y = lines(page, contact.join("\n"), 9, MARGIN, y, font, MUTED, 12);
   const taxLines = [
-    data.supplier.tax_id && `USt-IdNr.: ${data.supplier.tax_id}`,
-    data.supplier.tax_number && `Steuernummer: ${data.supplier.tax_number}`,
+    data.supplier.tax_id && `${taxIdLabel(data.supplier.tax_id, label)}: ${data.supplier.tax_id}`,
+    data.supplier.tax_number && `${label.taxNumber}: ${data.supplier.tax_number}`,
   ].filter(Boolean);
   if (taxLines.length) y = lines(page, taxLines.join("\n"), 9, MARGIN, y, font, MUTED, 12);
 
   // ---------- Document meta (right) ----------
-  right(page, isCredit ? "GUTSCHRIFT" : "RECHNUNG", 18, RIGHT, PAGE_H - MARGIN, font, INK, true);
+  right(
+    page,
+    (isCredit ? label.creditNote : label.invoice).toUpperCase(),
+    18,
+    RIGHT,
+    PAGE_H - MARGIN,
+    font,
+    INK,
+    true,
+  );
   const meta: Array<[string, string]> = [
-    [isCredit ? "Gutschrift-Nr." : "Rechnungs-Nr.", data.invoice_number],
-    ["Datum", fdate(data.issue_date)],
-    ...(data.due_date ? [["Fällig am", fdate(data.due_date)] as [string, string]] : []),
+    [isCredit ? label.creditNoteNumber : label.invoiceNumber, data.invoice_number],
+    [label.date, fdate(data.issue_date)],
+    ...(data.due_date ? [[label.dueDate, fdate(data.due_date)] as [string, string]] : []),
     ...(data.service_date
-      ? [["Leistungsdatum", fdate(data.service_date)] as [string, string]]
+      ? [[label.serviceDate, fdate(data.service_date)] as [string, string]]
       : []),
     // The period takes two rows: both dates on one row would run into the label.
     ...(data.service_period
       ? ([
-          ["Leistungszeitraum", fdate(data.service_period.start)],
-          ["", `bis ${fdate(data.service_period.end)}`],
+          [label.servicePeriod, fdate(data.service_period.start)],
+          ["", `${label.until} ${fdate(data.service_period.end)}`],
         ] as Array<[string, string]>)
       : []),
-    ["Währung", currency.toUpperCase()],
+    [label.currency, currency.toUpperCase()],
   ];
   let metaY = PAGE_H - MARGIN - 28;
-  for (const [label, value] of meta) {
-    if (label) text(page, label, 8, META_LABEL_X, metaY, font, MUTED);
+  for (const [metaLabel, value] of meta) {
+    if (metaLabel) text(page, metaLabel, 8, META_LABEL_X, metaY, font, MUTED);
     right(page, value, 9, RIGHT, metaY, font, INK);
     metaY -= 15;
   }
@@ -169,11 +330,11 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
     data.customer.address_line2,
     [data.customer.postal_code, data.customer.city].filter(Boolean).join(" "),
     data.customer.country,
-    data.customer.tax_id && `USt-IdNr.: ${data.customer.tax_id}`,
+    data.customer.tax_id && `${taxIdLabel(data.customer.tax_id, label)}: ${data.customer.tax_id}`,
   ].filter(Boolean);
 
   const buyerTop = Math.min(y, metaY + 15) - 26;
-  lines(page, "Rechnungsempfänger", 8, MARGIN, buyerTop, font, MUTED, 11);
+  lines(page, label.billTo, 8, MARGIN, buyerTop, font, MUTED, 11);
   lines(page, buyerLines.join("\n"), 10, MARGIN, buyerTop - 12, font, INK, 13);
   const buyerHeight = buyerLines.length * 13 + 12;
 
@@ -182,11 +343,18 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
   tableY = hline(page, tableY, true);
 
   tableY -= 13;
-  tableHeader(page, font, tableY);
+  tableHeader(page, font, tableY, label);
   tableY -= 15;
   tableY = hline(page, tableY, false);
 
   tableY -= 20;
+
+  /** Starts a new page when the next block would run into the footer. */
+  const reserve = (height: number) => {
+    if (tableY - height >= FOOTER_TOP) return;
+    page = pdf.addPage([PAGE_W, PAGE_H]);
+    tableY = PAGE_H - MARGIN;
+  };
 
   const items = (data.items || []).map((it, i) => ({
     no: String(i + 1),
@@ -197,9 +365,10 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
   }));
 
   for (const it of items) {
-    text(page, it.no, 9, MARGIN + COL_POS, tableY, font, INK);
     const descLines = wrapText(page, it.desc, font, 9, COL_QTY - COL_DESC - 45);
     const descCount = descLines.split("\n").length;
+    reserve(descCount * 12);
+    text(page, it.no, 9, MARGIN + COL_POS, tableY, font, INK);
     lines(page, descLines, 9, MARGIN + COL_DESC, tableY, font, INK, 12);
     // Numbers sit on the first line of the description.
     right(page, it.qty, 9, MARGIN + COL_QTY, tableY, font, INK);
@@ -212,15 +381,17 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
   // A Kleinunternehmer charges no VAT; the § 19 note below says so instead.
   const taxRows: Array<[string, string]> = data.kleinunternehmer
     ? []
-    : data.tax_breakdown.map((tax) => [taxLabel(tax), money(tax.tax_amount)]);
+    : data.tax_breakdown.map((tax) => [taxLabel(tax, opts.language), money(tax.tax_amount)]);
 
+  const rowsAfterTotal = opts.rowsAfterTotal ?? [];
+  reserve(8 + (taxRows.length + rowsAfterTotal.length + 2) * 13 + 20);
   tableY -= 8;
   tableY = drawTotals(page, font, tableY, [
-    ["Zwischensumme", money(data.subtotal)],
+    [label.subtotal, money(data.subtotal)],
     ...(data.discount_amount
       ? [
           [
-            "Rabatt",
+            label.discount,
             discountText(data.discount_amount, currency, localeOverride, numberFormat),
           ] as [string, string],
         ]
@@ -231,23 +402,16 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
     page,
     font,
     tableY,
-    isCredit ? "Gutschrift gesamt" : "Gesamtbetrag",
+    isCredit ? label.creditTotal : label.total,
     money(data.total),
     10,
   );
+  tableY = drawTotals(page, font, tableY, rowsAfterTotal);
 
   if (data.kleinunternehmer) {
+    reserve(17);
     tableY -= 6;
-    tableY = lines(
-      page,
-      "Kleinunternehmer gemäß §19 Abs.1 UStG: keine Umsatzsteuer ausgewiesen.",
-      8,
-      MARGIN,
-      tableY,
-      font,
-      MUTED,
-      11,
-    );
+    tableY = lines(page, label.kleinunternehmer, 8, MARGIN, tableY, font, MUTED, 11);
   }
 
   // ---------- Notes / payment terms ----------
@@ -255,50 +419,44 @@ export async function buildEinvoicePdf(input: EinvoicePdfInput): Promise<Einvoic
     (t) => (t.category_code || "").toUpperCase() === "AE",
   );
   const notes = [
-    reverseCharge && "Steuerschuldnerschaft des Leistungsempfängers (Reverse Charge).",
-    data.payment_terms && `Zahlungsbedingungen: ${data.payment_terms}`,
+    ...(opts.extraNotes ?? []),
+    reverseCharge && label.reverseCharge,
+    data.payment_terms && `${label.paymentTerms}: ${data.payment_terms}`,
     data.notes,
     data.supplier.bank_details,
-  ].filter((v): v is string => !!v);
+  ]
+    .filter((v): v is string => !!v)
+    .flatMap((v) => v.split(/\r?\n/))
+    .filter((v) => v.trim());
   if (notes.length) {
+    reserve(35);
     tableY -= 10;
-    tableY = lines(page, "Anmerkungen", 8, MARGIN, tableY, font, MUTED, 11);
+    tableY = lines(page, label.notes, 8, MARGIN, tableY, font, MUTED, 11);
     for (const n of notes) {
       tableY -= 2;
-      tableY = lines(page, wrapText(page, n, font, 9, TABLE_W), 9, MARGIN, tableY, font, INK, 12);
+      for (const line of wrapText(page, n, font, 9, TABLE_W).split("\n")) {
+        reserve(12);
+        tableY = lines(page, line, 9, MARGIN, tableY, font, INK, 12);
+      }
     }
   }
 
   // ---------- Footer ----------
-  page.drawLine({
-    start: { x: MARGIN, y: 40 },
-    end: { x: MARGIN + TABLE_W, y: 40 },
-    thickness: 0.3,
-    color: FAINT,
-  });
-  text(
-    page,
-    `E-Rechnung (${isCredit ? "Gutschrift" : "Rechnung"} · ZUGFeRD/Factur-X) mit eingebettetem XML. Gesamt ${money(data.total)}`,
-    7,
-    MARGIN,
-    28,
-    font,
-    MUTED,
-  );
+  const pages = pdf.getPages();
+  for (const [index, footerPage] of pages.entries()) {
+    footerPage.drawLine({
+      start: { x: MARGIN, y: 40 },
+      end: { x: MARGIN + TABLE_W, y: 40 },
+      thickness: 0.3,
+      color: FAINT,
+    });
+    text(footerPage, opts.footer(money(data.total)), 7, MARGIN, 28, font, MUTED);
+    if (pages.length > 1) {
+      right(footerPage, `${index + 1} / ${pages.length}`, 7, RIGHT, 28, font, MUTED);
+    }
+  }
 
-  // ---------- Embed Factur-X XML (PDF/A-3 associated file) ----------
-  const xmlFileName = input.xmlFileName || FACTURX_FILE_NAME;
-  await pdf.attach(utf8Bytes(facturXml), xmlFileName, {
-    mimeType: "application/xml",
-    description: `Factur-X ${isCredit ? "Gutschrift" : "Rechnung"} ${data.invoice_number}`,
-    creationDate: created,
-    modificationDate: created,
-    afRelationship: AFRelationship.Alternative,
-  });
-
-  makePdfA3(pdf, { title, subject, created, icc, xmlFileName, fingerprint: facturXml });
-
-  return { pdfBytes: await pdf.save(), pdfName: input.pdfName || `${data.invoice_number}.pdf` };
+  return { pdf, title, subject, created };
 }
 
 // ---------- PDF/A-3b + Factur-X metadata ----------
@@ -493,17 +651,17 @@ function hline(page: PDFPage, y: number, strong: boolean): number {
   return y;
 }
 
-function tableHeader(page: PDFPage, font: PDFFont, y: number): void {
+function tableHeader(page: PDFPage, font: PDFFont, y: number, label: InvoicePdfLabels): void {
   const cols: Array<[string, number, boolean]> = [
-    ["Pos.", COL_POS, false],
-    ["Beschreibung", COL_DESC, false],
-    ["Menge", COL_QTY, true],
-    ["Einzelpreis", COL_PRICE, true],
-    ["Gesamt", COL_TOTAL, true],
+    [label.position, COL_POS, false],
+    [label.description, COL_DESC, false],
+    [label.quantity, COL_QTY, true],
+    [label.unitPrice, COL_PRICE, true],
+    [label.lineTotal, COL_TOTAL, true],
   ];
-  for (const [label, x, alignRight] of cols) {
-    if (alignRight) right(page, label, 8, MARGIN + x, y, font, MUTED);
-    else text(page, label, 8, MARGIN + x, y, font, MUTED);
+  for (const [heading, x, alignRight] of cols) {
+    if (alignRight) right(page, heading, 8, MARGIN + x, y, font, MUTED);
+    else text(page, heading, 8, MARGIN + x, y, font, MUTED);
   }
 }
 
@@ -536,7 +694,16 @@ function drawTotal(
 
 // ---------- formatting helpers ----------
 
-function taxLabel(tax: XmlInvoiceData["tax_breakdown"][number]): string {
+/** Settings have one tax ID field, and a Kleinunternehmer has only a Steuernummer to put there. */
+function taxIdLabel(taxId: string, label: InvoicePdfLabels): string {
+  return /^[A-Z]{2}/i.test(taxId.trim()) ? label.vatId : label.taxNumber;
+}
+
+function taxLabel(
+  tax: XmlInvoiceData["tax_breakdown"][number],
+  language: InvoicePdfLanguage,
+): string {
+  if (language === "en") return tax.tax_name || `Tax ${tax.tax_rate}%`;
   if (tax.tax_rate === 0) {
     const zero: Record<string, string> = {
       E: "Steuerbefreit",

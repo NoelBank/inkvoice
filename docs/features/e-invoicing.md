@@ -56,7 +56,7 @@ Missing or malformed fields do not block emission;
 they are listed as errors and warnings in the e-invoice panel after **Create**. The send dialog
 lists the errors before an email goes out, so you can fix them or send without the e-invoice.
 Scheduled emails (recurring invoices, auto-bill) leave out an e-invoice with errors and log a
-warning.
+warning. An email without an e-invoice carries the invoice as a plain PDF instead.
 
 ## Customer e-invoice fields
 
