@@ -6,6 +6,7 @@ import { checkEinvoice, emitEinvoice } from "./einvoice.service";
 import { isEmailConfigured, sendEmail } from "./email.service";
 import { invoiceDeliveryEmail } from "./email-templates";
 import * as invoiceService from "./invoice.service";
+import { renderPrintedInvoicePdf } from "./invoice-pdf.service";
 import { getAllSettings } from "./settings.service";
 
 export interface SendInvoiceOptions {
@@ -135,6 +136,19 @@ export async function sendInvoiceEmail(
       }
     } catch (err: any) {
       logger.warn(`E-invoice emission failed for invoice ${finalised.id}: ${err.message}`);
+    }
+  }
+
+  // Without an e-invoice the customer still gets the invoice as a PDF.
+  if (attachments.length === 0) {
+    try {
+      attachments.push({
+        filename: `${finalised.invoice_number}.pdf`,
+        content: await renderPrintedInvoicePdf(finalised.id),
+        contentType: "application/pdf",
+      });
+    } catch (err) {
+      logger.warn({ err, invoiceId: finalised.id }, "Invoice emailed without its PDF");
     }
   }
 

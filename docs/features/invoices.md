@@ -53,7 +53,7 @@ Totals are calculated automatically: `line_total = quantity × unit_price + tax_
 | Action | Description |
 |--------|-------------|
 | **Publish** | Generates a share token and makes the invoice available via public link |
-| **Send** | Emails the invoice to the customer (requires SMTP configuration) |
+| **Send** | Emails the invoice to the customer with the invoice as a PDF (requires SMTP configuration) |
 | **Mark as Sent** | Manually mark as sent without emailing |
 | **Mark as Paid** | Record full payment |
 | **Record Payment** | Record a partial payment |
