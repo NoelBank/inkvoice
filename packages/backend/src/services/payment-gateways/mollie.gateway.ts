@@ -3,6 +3,7 @@ import { getDb } from "../../database/connection";
 import { currencyDecimals } from "../../utils/currency";
 import { todayIso } from "../../utils/date";
 import { getEnv } from "../../utils/env";
+import { logger } from "../../utils/logger";
 import { logUnrecordedGatewayPayment, recordChargeback, recordPayment } from "../payment.service";
 import { invoiceLabel, languageOf } from "./strings";
 import type {
@@ -284,6 +285,100 @@ async function handleChargeback(payment: any, invoiceId: string): Promise<void> 
   );
 }
 
+function saveCheckout(payment: any, invoiceId: string): void {
+  getDb().run(
+    `INSERT INTO mollie_checkouts (payment_id, invoice_id, status, method)
+     SELECT ?, id, ?, ? FROM invoices WHERE id = ?
+     ON CONFLICT(payment_id) DO UPDATE SET status = excluded.status, method = excluded.method`,
+    [payment.id, payment.status, payment.method ?? null, invoiceId],
+  );
+}
+
+/** Books what a payment fetched from Mollie says about its invoice. */
+async function applyPayment(payment: any): Promise<WebhookResult> {
+  const invoiceId = payment.metadata?.invoice_id;
+  if (typeof invoiceId === "string" && payment.metadata?.auto_bill !== "1") {
+    saveCheckout(payment, invoiceId);
+  }
+  if (
+    typeof invoiceId === "string" &&
+    payment.metadata?.auto_bill === "1" &&
+    ["failed", "canceled", "expired"].includes(payment.status)
+  ) {
+    await handleFailedDebit(payment, invoiceId);
+    return { handled: true, recorded: false };
+  }
+  if (payment.status !== "paid" || typeof invoiceId !== "string") {
+    return { handled: true, recorded: false };
+  }
+
+  const alreadyRecorded = getDb()
+    .query("SELECT 1 FROM payments WHERE invoice_id = ? AND reference = ? LIMIT 1")
+    .get(invoiceId, payment.id);
+  if (alreadyRecorded) {
+    await handleChargeback(payment, invoiceId);
+    return { handled: true, recorded: false };
+  }
+
+  const amount = Number.parseFloat(payment.amount.value);
+  const recorded = recordPayment(invoiceId, {
+    amount,
+    payment_date: payment.paidAt ? String(payment.paidAt).slice(0, 10) : todayIso(),
+    method: RECORDED_METHOD[payment.method] ?? "other",
+    reference: payment.id,
+    notes: "Paid via Mollie",
+  });
+  if (!recorded.success) {
+    logUnrecordedGatewayPayment({
+      invoiceId,
+      gateway: "Mollie",
+      amount,
+      reference: payment.id,
+      error: recorded.error,
+    });
+  }
+  await handleChargeback(payment, invoiceId);
+  return { handled: true, recorded: recorded.success };
+}
+
+/**
+ * Mollie sends no webhook while a payment is "open", and a bank transfer can
+ * stay open until the money arrives, so unfinished checkouts are fetched again
+ * when the customer looks at the invoice.
+ */
+export async function refreshCheckouts(invoiceId: string): Promise<void> {
+  if (!getEnv().MOLLIE_API_KEY) return;
+  const unfinished = getDb()
+    .query(
+      `SELECT payment_id FROM mollie_checkouts
+       WHERE invoice_id = ? AND status IN ('open', 'pending')
+       ORDER BY created_at DESC LIMIT 5`,
+    )
+    .all(invoiceId) as { payment_id: string }[];
+  await Promise.all(
+    unfinished.map(async ({ payment_id }) => {
+      try {
+        await applyPayment(
+          await mollieFetch(`/payments/${payment_id}`, { signal: AbortSignal.timeout(3000) }),
+        );
+      } catch (err) {
+        logger.warn({ err, invoiceId, payment_id }, "Could not refresh the Mollie payment");
+      }
+    }),
+  );
+}
+
+/** The customer chose how to pay, but the money has not arrived yet. */
+export function checkoutPending(invoiceId: string): boolean {
+  return !!getDb()
+    .query(
+      `SELECT 1 FROM mollie_checkouts
+       WHERE invoice_id = ? AND (status = 'pending' OR (status = 'open' AND method = 'banktransfer'))
+       LIMIT 1`,
+    )
+    .get(invoiceId);
+}
+
 export const mollieGateway: PaymentGateway = {
   id: "mollie",
   label: "Mollie",
@@ -300,6 +395,7 @@ export const mollieGateway: PaymentGateway = {
     });
     const url = payment._links?.checkout?.href;
     if (!url) throw new Error("Mollie payment has no checkout link");
+    saveCheckout(payment, ctx.invoiceId);
     return { url };
   },
 
@@ -308,46 +404,7 @@ export const mollieGateway: PaymentGateway = {
     if (!paymentId) return { handled: false, recorded: false };
 
     const payment = await mollieFetch(`/payments/${paymentId}`);
-    const invoiceId = payment.metadata?.invoice_id;
-    if (
-      typeof invoiceId === "string" &&
-      payment.metadata?.auto_bill === "1" &&
-      ["failed", "canceled", "expired"].includes(payment.status)
-    ) {
-      await handleFailedDebit(payment, invoiceId);
-      return { handled: true, recorded: false };
-    }
-    if (payment.status !== "paid" || typeof invoiceId !== "string") {
-      return { handled: true, recorded: false };
-    }
-
-    const alreadyRecorded = getDb()
-      .query("SELECT 1 FROM payments WHERE invoice_id = ? AND reference = ? LIMIT 1")
-      .get(invoiceId, payment.id);
-    if (alreadyRecorded) {
-      await handleChargeback(payment, invoiceId);
-      return { handled: true, recorded: false };
-    }
-
-    const amount = Number.parseFloat(payment.amount.value);
-    const recorded = recordPayment(invoiceId, {
-      amount,
-      payment_date: payment.paidAt ? String(payment.paidAt).slice(0, 10) : todayIso(),
-      method: RECORDED_METHOD[payment.method] ?? "other",
-      reference: payment.id,
-      notes: "Paid via Mollie",
-    });
-    if (!recorded.success) {
-      logUnrecordedGatewayPayment({
-        invoiceId,
-        gateway: "Mollie",
-        amount,
-        reference: payment.id,
-        error: recorded.error,
-      });
-    }
-    await handleChargeback(payment, invoiceId);
-    return { handled: true, recorded: recorded.success };
+    return applyPayment(payment);
   },
 
   chargeOffSession: chargeMandate,

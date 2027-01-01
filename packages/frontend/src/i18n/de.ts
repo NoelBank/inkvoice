@@ -1364,6 +1364,9 @@ const de: TranslationKeys = {
     quote_rejected: "Sie haben dieses Angebot abgelehnt.",
     accept_failed: "Das Angebot konnte nicht angenommen werden. Bitte versuchen Sie es erneut.",
     reject_failed: "Das Angebot konnte nicht abgelehnt werden. Bitte versuchen Sie es erneut.",
+    payment_pending:
+      "Ihre Zahlung ist vorgemerkt, das Geld ist aber noch nicht eingegangen. Eine Überweisung dauert meist einige Werktage. Danach wird die Rechnung automatisch als bezahlt markiert.",
+    pay_another_way: "Anders bezahlen",
     direct_debit_pending:
       "Diese Rechnung wird per Lastschrift eingezogen. Sie müssen nichts weiter tun.",
     save_card: "Diese Karte für zukünftige Rechnungen speichern",

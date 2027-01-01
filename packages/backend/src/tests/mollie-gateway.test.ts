@@ -7,6 +7,7 @@ import { runMigrations } from "../database/migrations";
 import { seed } from "../database/seed";
 import { createInvoice, finaliseForSending, getInvoice } from "../services/invoice.service";
 import { buildPaymentBody } from "../services/payment-gateways/mollie.gateway";
+import { updateSettings } from "../services/settings.service";
 import { resetEnvCache } from "../utils/env";
 
 const TEST_DB = "./data/test-mollie.db";
@@ -116,6 +117,82 @@ describe("Mollie webhook", () => {
     const calls = mollieReturns({});
     expect((await webhook("../../customers")).status).toBe(200);
     expect(calls).toEqual([]);
+  });
+});
+
+describe("a bank transfer chosen on Mollie's page", () => {
+  async function publicInvoice(shareToken: string) {
+    const res = await app.request(`/api/v1/public/invoices/${shareToken}`);
+    return ((await res.json()) as any).data;
+  }
+
+  async function checkout(reference: string) {
+    updateSettings({ mollie_enabled: "true" });
+    const invoiceId = sentInvoice(59);
+    const shareToken = getInvoice(invoiceId)!.share_token!;
+    const payment = (status: string, method: string | null = "banktransfer") => ({
+      id: reference,
+      status,
+      method,
+      paidAt: "2026-12-03T10:00:00+00:00",
+      amount: { value: "59.00", currency: "EUR" },
+      metadata: { invoice_id: invoiceId },
+      _links: { checkout: { href: "https://mollie.example/pay" } },
+    });
+    mollieReturns(payment("open", null));
+    const res = await app.request(`/api/v1/public/invoices/${shareToken}/pay`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ gateway: "mollie" }),
+    });
+    expect(res.status).toBe(200);
+    return { invoiceId, shareToken, payment };
+  }
+
+  test("shows as pending until the money arrives", async () => {
+    const { invoiceId, shareToken, payment } = await checkout("tr_transfer1");
+    expect((await publicInvoice(shareToken)).payment_pending).toBe(false);
+
+    mollieReturns(payment("pending"));
+    await webhook("tr_transfer1");
+    expect((await publicInvoice(shareToken)).payment_pending).toBe(true);
+    expect(getInvoice(invoiceId)!.status).toBe("sent");
+
+    mollieReturns(payment("paid"));
+    await webhook("tr_transfer1");
+    const page = await publicInvoice(shareToken);
+    expect(page.payment_pending).toBe(false);
+    expect(page.invoice.status).toBe("paid");
+  });
+
+  test("is picked up on the next visit when Mollie sends no webhook", async () => {
+    const { invoiceId, shareToken, payment } = await checkout("tr_transfer2");
+
+    mollieReturns(payment("open"));
+    expect((await publicInvoice(shareToken)).payment_pending).toBe(true);
+
+    mollieReturns(payment("paid"));
+    expect((await publicInvoice(shareToken)).invoice.status).toBe("paid");
+    expect(paymentsOf(invoiceId)).toHaveLength(1);
+  });
+
+  test("an expired transfer no longer counts as pending", async () => {
+    const { shareToken, payment } = await checkout("tr_transfer3");
+    mollieReturns(payment("pending"));
+    await webhook("tr_transfer3");
+    mollieReturns(payment("expired"));
+    await webhook("tr_transfer3");
+    expect((await publicInvoice(shareToken)).payment_pending).toBe(false);
+  });
+
+  test("the invoice still opens when Mollie cannot be reached", async () => {
+    const { shareToken, payment } = await checkout("tr_transfer4");
+    mollieReturns(payment("pending"));
+    await webhook("tr_transfer4");
+    globalThis.fetch = (async () => {
+      throw new Error("offline");
+    }) as unknown as typeof fetch;
+    expect((await publicInvoice(shareToken)).payment_pending).toBe(true);
   });
 });
 

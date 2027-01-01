@@ -1329,6 +1329,9 @@ const en = {
     quote_rejected: "You've declined this quote.",
     accept_failed: "The quote could not be accepted. Please try again.",
     reject_failed: "The quote could not be declined. Please try again.",
+    payment_pending:
+      "Your payment is registered, but the money has not arrived yet. A bank transfer usually takes a few business days. The invoice is then marked as paid automatically.",
+    pay_another_way: "Pay another way",
     direct_debit_pending:
       "This invoice is being collected by direct debit. You do not need to do anything.",
     save_card: "Save this card for future invoices",
